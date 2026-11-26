@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Customer;
 use App\Models\Shop;
+use App\Policies\CustomerPolicy;
 use App\Policies\ShopPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -26,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(Shop::class, ShopPolicy::class);
+        Gate::policy(Customer::class, CustomerPolicy::class);
 
         RateLimiter::for('register', function (Request $request): Limit {
             return Limit::perMinute(5)->by((string) $request->ip());
