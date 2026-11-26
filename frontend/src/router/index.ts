@@ -41,6 +41,24 @@ export const router = createRouter({
       component: () => import('../views/DashboardView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/orders',
+      name: 'orders',
+      component: () => import('../views/OrdersListView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/orders/new',
+      name: 'orders-create',
+      component: () => import('../views/OrderCreateView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/orders/:id',
+      name: 'orders-show',
+      component: () => import('../views/OrderDetailView.vue'),
+      meta: { requiresAuth: true },
+    },
   ],
 })
 

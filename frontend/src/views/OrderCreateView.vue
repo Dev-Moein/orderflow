@@ -1,0 +1,1151 @@
+<script setup lang="ts">
+import axios from 'axios'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import DashboardLayout from '../layouts/DashboardLayout.vue'
+import { searchCustomers } from '../services/customers'
+import { createOrder } from '../services/orders'
+import { searchActiveProducts, type ProductLookupItem } from '../services/products'
+import { useAuthStore } from '../stores/auth'
+import type {
+  OrderCreateItemPayload,
+  OrderCreatePayload,
+  OrderCustomer,
+} from '../types/order'
+import { extractApiErrors, isValidEmail } from '../utils/authForm'
+import { formatInteger, formatToman } from '../utils/formatters'
+
+interface OrderDraftItem {
+  product_id: number
+  product_name: string
+  product_sku: string | null
+  default_price: number
+  quantity_input: string
+  unit_price_input: string
+}
+
+const SEARCH_DEBOUNCE_MS = 350
+const MAX_QUANTITY = 10000
+const MAX_UNIT_PRICE = 10000000000
+const MAX_DISCOUNT = 1000000000000
+
+const { t } = useI18n()
+const router = useRouter()
+const authStore = useAuthStore()
+
+// Customer state
+const customerMode = ref<'existing' | 'new'>('existing')
+const customerSearch = ref('')
+const customerResults = ref<OrderCustomer[]>([])
+const selectedCustomer = ref<OrderCustomer | null>(null)
+const isSearchingCustomers = ref(false)
+const hasLoadedCustomers = ref(false)
+const customerLookupError = ref<string | null>(null)
+
+const newCustomer = reactive({
+  name: '',
+  phone: '',
+  email: '',
+  address: '',
+  notes: '',
+})
+
+// Product lookup state
+const productSearch = ref('')
+const productResults = ref<ProductLookupItem[]>([])
+const isSearchingProducts = ref(false)
+const hasLoadedProducts = ref(false)
+const productLookupError = ref<string | null>(null)
+
+// Order draft state
+const orderItems = ref<OrderDraftItem[]>([])
+const discountInput = ref('')
+const orderNotes = ref('')
+
+// Submission & error state
+const isSubmitting = ref(false)
+const generalError = ref<string | null>(null)
+const fieldErrors = reactive<Record<string, string>>({})
+
+let customerSearchTimer: number | null = null
+let productSearchTimer: number | null = null
+let customerRequestId = 0
+let productRequestId = 0
+let lastCustomerQuery = ''
+let lastProductQuery = ''
+
+function parseNonNegativeInt(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (trimmed === '') {
+    return null
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return Number.NaN
+  }
+  const parsed = Number(trimmed)
+  return Number.isSafeInteger(parsed) ? parsed : Number.NaN
+}
+
+function getEffectiveQuantity(item: OrderDraftItem): number {
+  const parsed = parseNonNegativeInt(item.quantity_input)
+  if (parsed === null || Number.isNaN(parsed) || parsed < 1) {
+    return 0
+  }
+  return parsed
+}
+
+function getEffectiveUnitPrice(item: OrderDraftItem): number {
+  const parsed = parseNonNegativeInt(item.unit_price_input)
+  if (parsed === null) {
+    return item.default_price
+  }
+  if (Number.isNaN(parsed) || parsed < 0) {
+    return item.default_price
+  }
+  return parsed
+}
+
+function isPriceOverridden(item: OrderDraftItem): boolean {
+  return item.unit_price_input.trim() !== ''
+}
+
+function getLineTotal(item: OrderDraftItem): number {
+  return getEffectiveUnitPrice(item) * getEffectiveQuantity(item)
+}
+
+const addedProductIds = computed(
+  () => new Set(orderItems.value.map((item) => item.product_id)),
+)
+
+const subtotal = computed(() =>
+  orderItems.value.reduce((sum, item) => sum + getLineTotal(item), 0),
+)
+
+const parsedDiscountValue = computed(() => {
+  const parsed = parseNonNegativeInt(discountInput.value)
+  if (parsed === null || Number.isNaN(parsed)) {
+    return 0
+  }
+  return parsed
+})
+
+const discountExceedsSubtotal = computed(
+  () => parsedDiscountValue.value > subtotal.value,
+)
+
+const finalTotal = computed(() =>
+  Math.max(0, subtotal.value - parsedDiscountValue.value),
+)
+
+function clearCustomerTimer(): void {
+  if (customerSearchTimer !== null) {
+    window.clearTimeout(customerSearchTimer)
+    customerSearchTimer = null
+  }
+}
+
+function clearProductTimer(): void {
+  if (productSearchTimer !== null) {
+    window.clearTimeout(productSearchTimer)
+    productSearchTimer = null
+  }
+}
+
+function clearFieldErrors(): void {
+  generalError.value = null
+  for (const key of Object.keys(fieldErrors)) {
+    delete fieldErrors[key]
+  }
+}
+
+function clearErrorKey(key: string): void {
+  delete fieldErrors[key]
+}
+
+async function fetchCustomerLookup(queryText = customerSearch.value.trim()): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    return
+  }
+
+  const reqId = ++customerRequestId
+  isSearchingCustomers.value = true
+  customerLookupError.value = null
+
+  try {
+    const response = await searchCustomers({
+      search: queryText || undefined,
+      per_page: 10,
+    })
+
+    if (reqId !== customerRequestId) {
+      return
+    }
+
+    customerResults.value = response.data
+    lastCustomerQuery = queryText
+    hasLoadedCustomers.value = true
+  } catch (error) {
+    if (reqId !== customerRequestId) {
+      return
+    }
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      return
+    }
+    customerLookupError.value =
+      axios.isAxiosError(error) && !error.response
+        ? t('errors.network')
+        : t('orders.errors.customerLookupFailed')
+    hasLoadedCustomers.value = true
+  } finally {
+    if (reqId === customerRequestId) {
+      isSearchingCustomers.value = false
+    }
+  }
+}
+
+async function fetchProductLookup(queryText = productSearch.value.trim()): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    return
+  }
+
+  const reqId = ++productRequestId
+  isSearchingProducts.value = true
+  productLookupError.value = null
+
+  try {
+    const response = await searchActiveProducts({
+      search: queryText || undefined,
+      per_page: 10,
+    })
+
+    if (reqId !== productRequestId) {
+      return
+    }
+
+    productResults.value = response.data.filter((product) => product.is_active)
+    lastProductQuery = queryText
+    hasLoadedProducts.value = true
+  } catch (error) {
+    if (reqId !== productRequestId) {
+      return
+    }
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      return
+    }
+    productLookupError.value =
+      axios.isAxiosError(error) && !error.response
+        ? t('errors.network')
+        : t('orders.errors.productLookupFailed')
+    hasLoadedProducts.value = true
+  } finally {
+    if (reqId === productRequestId) {
+      isSearchingProducts.value = false
+    }
+  }
+}
+
+function handleCustomerSearchInput(): void {
+  clearCustomerTimer()
+  customerSearchTimer = window.setTimeout(() => {
+    customerSearchTimer = null
+    const trimmed = customerSearch.value.trim()
+    if (trimmed === lastCustomerQuery && hasLoadedCustomers.value) {
+      return
+    }
+    void fetchCustomerLookup(trimmed)
+  }, SEARCH_DEBOUNCE_MS)
+}
+
+function handleProductSearchInput(): void {
+  clearProductTimer()
+  productSearchTimer = window.setTimeout(() => {
+    productSearchTimer = null
+    const trimmed = productSearch.value.trim()
+    if (trimmed === lastProductQuery && hasLoadedProducts.value) {
+      return
+    }
+    void fetchProductLookup(trimmed)
+  }, SEARCH_DEBOUNCE_MS)
+}
+
+function switchCustomerMode(mode: 'existing' | 'new'): void {
+  customerMode.value = mode
+  clearErrorKey('customer_id')
+  clearErrorKey('new_customer.name')
+  clearErrorKey('new_customer.phone')
+  clearErrorKey('new_customer.email')
+  clearErrorKey('new_customer.address')
+  clearErrorKey('new_customer.notes')
+}
+
+function selectCustomer(customer: OrderCustomer): void {
+  selectedCustomer.value = customer
+  clearErrorKey('customer_id')
+}
+
+function clearSelectedCustomer(): void {
+  selectedCustomer.value = null
+}
+
+function addProductToOrder(product: ProductLookupItem): void {
+  if (!product.is_active || addedProductIds.value.has(product.id)) {
+    return
+  }
+
+  orderItems.value.push({
+    product_id: product.id,
+    product_name: product.name,
+    product_sku: product.sku,
+    default_price: product.price,
+    quantity_input: '1',
+    unit_price_input: '',
+  })
+
+  clearErrorKey('items')
+}
+
+function removeOrderItem(index: number): void {
+  orderItems.value.splice(index, 1)
+  clearErrorKey(`items.${index}.quantity`)
+  clearErrorKey(`items.${index}.unit_price`)
+  clearErrorKey(`items.${index}.product_id`)
+}
+
+function stepQuantity(index: number, delta: number): void {
+  const item = orderItems.value[index]
+  if (!item) {
+    return
+  }
+
+  const current = parseNonNegativeInt(item.quantity_input)
+  const base = current === null || Number.isNaN(current) ? 1 : current
+  const next = Math.min(MAX_QUANTITY, Math.max(1, base + delta))
+  item.quantity_input = String(next)
+  clearErrorKey(`items.${index}.quantity`)
+}
+
+function revertItemPrice(index: number): void {
+  const item = orderItems.value[index]
+  if (!item) {
+    return
+  }
+
+  item.unit_price_input = ''
+  clearErrorKey(`items.${index}.unit_price`)
+}
+
+function validateForm(): boolean {
+  clearFieldErrors()
+
+  if (customerMode.value === 'existing') {
+    if (!selectedCustomer.value) {
+      fieldErrors.customer_id = t('orders.validation.customerRequired')
+    }
+  } else {
+    const trimmedName = newCustomer.name.trim()
+    const trimmedPhone = newCustomer.phone.trim()
+    const trimmedEmail = newCustomer.email.trim()
+    const trimmedAddress = newCustomer.address.trim()
+    const trimmedCustNotes = newCustomer.notes.trim()
+
+    if (!trimmedName) {
+      fieldErrors['new_customer.name'] = t('validation.required')
+    } else if (trimmedName.length > 255) {
+      fieldErrors['new_customer.name'] = t('orders.validation.nameMax')
+    }
+
+    if (!trimmedPhone) {
+      fieldErrors['new_customer.phone'] = t('validation.required')
+    } else if (trimmedPhone.length > 30) {
+      fieldErrors['new_customer.phone'] = t('orders.validation.phoneMax')
+    }
+
+    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+      fieldErrors['new_customer.email'] = t('validation.email')
+    }
+
+    if (trimmedAddress.length > 1000) {
+      fieldErrors['new_customer.address'] = t('orders.validation.addressMax')
+    }
+
+    if (trimmedCustNotes.length > 2000) {
+      fieldErrors['new_customer.notes'] = t('orders.validation.notesMax')
+    }
+  }
+
+  if (orderItems.value.length === 0) {
+    fieldErrors.items = t('orders.validation.itemsRequired')
+  }
+
+  const seenProductIds = new Set<number>()
+  let computedSubtotal = 0
+
+  orderItems.value.forEach((item, index) => {
+    if (seenProductIds.has(item.product_id)) {
+      fieldErrors[`items.${index}.product_id`] = t('orders.validation.duplicateProduct')
+    } else {
+      seenProductIds.add(item.product_id)
+    }
+
+    const qty = parseNonNegativeInt(item.quantity_input)
+    if (qty === null || Number.isNaN(qty) || qty < 1) {
+      fieldErrors[`items.${index}.quantity`] = t('orders.validation.quantityMin')
+    } else if (qty > MAX_QUANTITY) {
+      fieldErrors[`items.${index}.quantity`] = t('orders.validation.quantityMax')
+    }
+
+    const overridePrice = parseNonNegativeInt(item.unit_price_input)
+    if (overridePrice !== null && (Number.isNaN(overridePrice) || overridePrice < 0 || overridePrice > MAX_UNIT_PRICE)) {
+      fieldErrors[`items.${index}.unit_price`] = t('orders.validation.unitPriceInvalid')
+    }
+
+    const validQty = qty !== null && !Number.isNaN(qty) && qty >= 1 ? qty : 0
+    const validPrice =
+      overridePrice === null
+        ? item.default_price
+        : !Number.isNaN(overridePrice) && overridePrice >= 0
+          ? overridePrice
+          : item.default_price
+    computedSubtotal += validPrice * validQty
+  })
+
+  const discount = parseNonNegativeInt(discountInput.value)
+  if (discount !== null && (Number.isNaN(discount) || discount < 0 || discount > MAX_DISCOUNT)) {
+    fieldErrors.discount = t('orders.validation.discountInvalid')
+  } else if (discount !== null && discount > computedSubtotal) {
+    fieldErrors.discount = t('orders.validation.discountExceedsSubtotal')
+  }
+
+  if (orderNotes.value.trim().length > 2000) {
+    fieldErrors.notes = t('orders.validation.notesMax')
+  }
+
+  return Object.keys(fieldErrors).length === 0
+}
+
+function buildPayload(): OrderCreatePayload {
+  const items: OrderCreateItemPayload[] = orderItems.value.map((item) => {
+    const quantity = Number(item.quantity_input.trim())
+    const overridePrice = parseNonNegativeInt(item.unit_price_input)
+
+    if (overridePrice !== null) {
+      return {
+        product_id: item.product_id,
+        quantity,
+        unit_price: overridePrice,
+      }
+    }
+
+    return {
+      product_id: item.product_id,
+      quantity,
+    }
+  })
+
+  const discount = parseNonNegativeInt(discountInput.value)
+  const trimmedNotes = orderNotes.value.trim()
+
+  const base = {
+    items,
+    discount: discount ?? 0,
+    notes: trimmedNotes !== '' ? trimmedNotes : null,
+  }
+
+  if (customerMode.value === 'existing' && selectedCustomer.value) {
+    return {
+      ...base,
+      customer_id: selectedCustomer.value.id,
+    }
+  }
+
+  return {
+    ...base,
+    new_customer: {
+      name: newCustomer.name.trim(),
+      phone: newCustomer.phone.trim(),
+      email: newCustomer.email.trim() !== '' ? newCustomer.email.trim().toLowerCase() : null,
+      address: newCustomer.address.trim() !== '' ? newCustomer.address.trim() : null,
+      notes: newCustomer.notes.trim() !== '' ? newCustomer.notes.trim() : null,
+    },
+  }
+}
+
+async function handleSubmit(): Promise<void> {
+  if (isSubmitting.value || !validateForm()) {
+    return
+  }
+
+  isSubmitting.value = true
+  clearFieldErrors()
+
+  try {
+    const payload = buildPayload()
+    const response = await createOrder(payload)
+
+    await router.replace({
+      name: 'orders',
+      query: {
+        created: '1',
+        order_number: response.order.order_number,
+      },
+    })
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status
+
+      if (status === 401) {
+        return
+      }
+
+      if (status === 403) {
+        generalError.value = t('orders.errors.forbidden')
+        return
+      }
+
+      if (status === 422 || status === 429 || !error.response) {
+        const parsed = extractApiErrors(error, t)
+        generalError.value = parsed.general
+        Object.assign(fieldErrors, parsed.fields)
+        return
+      }
+    }
+
+    generalError.value = t('orders.errors.createFailed')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+watch(
+  () => authStore.isAuthenticated,
+  (isAuthenticated) => {
+    if (isAuthenticated) {
+      if (!hasLoadedCustomers.value) {
+        void fetchCustomerLookup('')
+      }
+      if (!hasLoadedProducts.value) {
+        void fetchProductLookup('')
+      }
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  clearCustomerTimer()
+  clearProductTimer()
+  customerRequestId++
+  productRequestId++
+})
+</script>
+
+<template>
+  <DashboardLayout>
+    <div class="max-w-6xl space-y-6">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 class="text-2xl font-bold text-white">
+            {{ t('orders.create.title') }}
+          </h1>
+          <p class="mt-1 text-sm text-charcoal-400">
+            {{ t('orders.create.subtitle') }}
+          </p>
+        </div>
+
+        <RouterLink
+          :to="{ name: 'orders' }"
+          class="inline-flex items-center justify-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors shrink-0"
+        >
+          {{ t('orders.create.backToOrders') }}
+        </RouterLink>
+      </div>
+
+      <div
+        v-if="generalError"
+        role="alert"
+        class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+      >
+        {{ generalError }}
+      </div>
+
+      <form class="grid grid-cols-1 gap-6 lg:grid-cols-3" novalidate @submit.prevent="handleSubmit">
+        <div class="space-y-6 lg:col-span-2">
+          <!-- Customer Selection -->
+          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 class="text-base font-semibold text-white">
+                {{ t('orders.create.customerSection') }}
+              </h2>
+
+              <div class="inline-flex rounded-lg border border-charcoal-700 bg-charcoal-950 p-1">
+                <button
+                  type="button"
+                  class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  :class="
+                    customerMode === 'existing'
+                      ? 'bg-accent-600 text-white'
+                      : 'text-charcoal-300 hover:text-white'
+                  "
+                  :disabled="isSubmitting"
+                  @click="switchCustomerMode('existing')"
+                >
+                  {{ t('orders.create.existingCustomerTab') }}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  :class="
+                    customerMode === 'new'
+                      ? 'bg-accent-600 text-white'
+                      : 'text-charcoal-300 hover:text-white'
+                  "
+                  :disabled="isSubmitting"
+                  @click="switchCustomerMode('new')"
+                >
+                  {{ t('orders.create.newCustomerTab') }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Mode A: Existing Customer -->
+            <div v-if="customerMode === 'existing'" class="space-y-3">
+              <div
+                v-if="selectedCustomer"
+                class="rounded-lg border border-accent-500/30 bg-accent-500/10 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div class="space-y-1">
+                  <div class="text-xs font-medium text-accent-400">
+                    {{ t('orders.create.selectedCustomerLabel') }}
+                  </div>
+                  <div class="text-sm font-semibold text-white">
+                    {{ selectedCustomer.name }}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 text-xs text-charcoal-300">
+                    <span dir="ltr">{{ selectedCustomer.phone }}</span>
+                    <span v-if="selectedCustomer.email" dir="ltr">{{ selectedCustomer.email }}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="self-start sm:self-auto rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                  :disabled="isSubmitting"
+                  @click="clearSelectedCustomer"
+                >
+                  {{ t('orders.create.changeCustomer') }}
+                </button>
+              </div>
+
+              <div v-else class="space-y-3">
+                <div>
+                  <label for="customer-lookup-search" class="sr-only">
+                    {{ t('orders.create.customerSearchLabel') }}
+                  </label>
+                  <input
+                    id="customer-lookup-search"
+                    v-model="customerSearch"
+                    type="search"
+                    :disabled="isSubmitting"
+                    :placeholder="t('orders.create.customerSearchPlaceholder')"
+                    class="w-full rounded-lg border border-charcoal-700 bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                    @input="handleCustomerSearchInput"
+                  />
+                </div>
+
+                <div
+                  v-if="customerLookupError"
+                  class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 flex items-center justify-between gap-3 text-xs text-red-300"
+                >
+                  <span>{{ customerLookupError }}</span>
+                  <button
+                    type="button"
+                    class="rounded border border-red-500/30 px-2.5 py-1 hover:bg-red-500/20"
+                    @click="fetchCustomerLookup()"
+                  >
+                    {{ t('dashboard.retry') }}
+                  </button>
+                </div>
+
+                <div v-else-if="isSearchingCustomers" class="text-xs text-charcoal-400 py-2">
+                  {{ t('orders.create.loadingCustomers') }}
+                </div>
+
+                <div
+                  v-else-if="customerResults.length === 0"
+                  class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 px-4 py-5 text-center text-xs text-charcoal-400"
+                >
+                  {{ t('orders.empty.customers') }}
+                </div>
+
+                <ul v-else class="divide-y divide-charcoal-800 rounded-lg border border-charcoal-800 bg-charcoal-950/50 max-h-56 overflow-y-auto">
+                  <li
+                    v-for="customer in customerResults"
+                    :key="customer.id"
+                    class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-charcoal-800/40 transition-colors"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-sm font-medium text-white truncate">
+                        {{ customer.name }}
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2 text-xs text-charcoal-400">
+                        <span dir="ltr">{{ customer.phone }}</span>
+                        <span v-if="customer.email" dir="ltr" class="truncate">{{ customer.email }}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="shrink-0 rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-accent-600 hover:border-accent-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                      :disabled="isSubmitting"
+                      @click="selectCustomer(customer)"
+                    >
+                      {{ t('orders.create.selectCustomer') }}
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <p v-if="fieldErrors.customer_id" class="text-xs text-red-400">
+                {{ fieldErrors.customer_id }}
+              </p>
+            </div>
+
+            <!-- Mode B: New Customer -->
+            <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="new-customer-name" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                  {{ t('orders.create.customerName') }}
+                </label>
+                <input
+                  id="new-customer-name"
+                  v-model="newCustomer.name"
+                  type="text"
+                  :disabled="isSubmitting"
+                  :placeholder="t('orders.create.customerNamePlaceholder')"
+                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                  :class="fieldErrors['new_customer.name'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  @input="clearErrorKey('new_customer.name')"
+                />
+                <p v-if="fieldErrors['new_customer.name']" class="mt-1 text-xs text-red-400">
+                  {{ fieldErrors['new_customer.name'] }}
+                </p>
+              </div>
+
+              <div>
+                <label for="new-customer-phone" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                  {{ t('orders.create.customerPhone') }}
+                </label>
+                <input
+                  id="new-customer-phone"
+                  v-model="newCustomer.phone"
+                  type="text"
+                  dir="ltr"
+                  :disabled="isSubmitting"
+                  :placeholder="t('orders.create.customerPhonePlaceholder')"
+                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
+                  :class="fieldErrors['new_customer.phone'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  @input="clearErrorKey('new_customer.phone')"
+                />
+                <p v-if="fieldErrors['new_customer.phone']" class="mt-1 text-xs text-red-400">
+                  {{ fieldErrors['new_customer.phone'] }}
+                </p>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label for="new-customer-email" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                  {{ t('orders.create.customerEmail') }}
+                </label>
+                <input
+                  id="new-customer-email"
+                  v-model="newCustomer.email"
+                  type="email"
+                  dir="ltr"
+                  :disabled="isSubmitting"
+                  :placeholder="t('orders.create.customerEmailPlaceholder')"
+                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
+                  :class="fieldErrors['new_customer.email'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  @input="clearErrorKey('new_customer.email')"
+                />
+                <p v-if="fieldErrors['new_customer.email']" class="mt-1 text-xs text-red-400">
+                  {{ fieldErrors['new_customer.email'] }}
+                </p>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label for="new-customer-address" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                  {{ t('orders.create.customerAddress') }}
+                </label>
+                <textarea
+                  id="new-customer-address"
+                  v-model="newCustomer.address"
+                  rows="2"
+                  :disabled="isSubmitting"
+                  :placeholder="t('orders.create.customerAddressPlaceholder')"
+                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                  :class="fieldErrors['new_customer.address'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  @input="clearErrorKey('new_customer.address')"
+                ></textarea>
+                <p v-if="fieldErrors['new_customer.address']" class="mt-1 text-xs text-red-400">
+                  {{ fieldErrors['new_customer.address'] }}
+                </p>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label for="new-customer-notes" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                  {{ t('orders.create.customerNotes') }}
+                </label>
+                <input
+                  id="new-customer-notes"
+                  v-model="newCustomer.notes"
+                  type="text"
+                  :disabled="isSubmitting"
+                  :placeholder="t('orders.create.customerNotesPlaceholder')"
+                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                  :class="fieldErrors['new_customer.notes'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  @input="clearErrorKey('new_customer.notes')"
+                />
+                <p v-if="fieldErrors['new_customer.notes']" class="mt-1 text-xs text-red-400">
+                  {{ fieldErrors['new_customer.notes'] }}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Product Search & Selection -->
+          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
+            <h2 class="text-base font-semibold text-white">
+              {{ t('orders.create.productsSection') }}
+            </h2>
+
+            <div>
+              <label for="product-lookup-search" class="sr-only">
+                {{ t('orders.create.productSearchLabel') }}
+              </label>
+              <input
+                id="product-lookup-search"
+                v-model="productSearch"
+                type="search"
+                :disabled="isSubmitting"
+                :placeholder="t('orders.create.productSearchPlaceholder')"
+                class="w-full rounded-lg border border-charcoal-700 bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                @input="handleProductSearchInput"
+              />
+            </div>
+
+            <div
+              v-if="productLookupError"
+              class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 flex items-center justify-between gap-3 text-xs text-red-300"
+            >
+              <span>{{ productLookupError }}</span>
+              <button
+                type="button"
+                class="rounded border border-red-500/30 px-2.5 py-1 hover:bg-red-500/20"
+                @click="fetchProductLookup()"
+              >
+                {{ t('dashboard.retry') }}
+              </button>
+            </div>
+
+            <div v-else-if="isSearchingProducts" class="text-xs text-charcoal-400 py-2">
+              {{ t('orders.create.loadingProducts') }}
+            </div>
+
+            <div
+              v-else-if="productResults.length === 0"
+              class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 px-4 py-5 text-center text-xs text-charcoal-400"
+            >
+              {{ t('orders.empty.products') }}
+            </div>
+
+            <ul v-else class="divide-y divide-charcoal-800 rounded-lg border border-charcoal-800 bg-charcoal-950/50 max-h-60 overflow-y-auto">
+              <li
+                v-for="product in productResults"
+                :key="product.id"
+                class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3.5 py-2.5 hover:bg-charcoal-800/40 transition-colors"
+              >
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-medium text-white">{{ product.name }}</span>
+                    <span
+                      v-if="product.sku"
+                      dir="ltr"
+                      class="rounded bg-charcoal-800 px-1.5 py-0.5 text-[11px] text-charcoal-300"
+                    >
+                      {{ product.sku }}
+                    </span>
+                  </div>
+                  <div class="text-xs text-accent-400 mt-0.5">
+                    {{ formatToman(product.price, t('orders.currency')) }}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  :disabled="isSubmitting || addedProductIds.has(product.id)"
+                  class="self-start sm:self-auto shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  :class="
+                    addedProductIds.has(product.id)
+                      ? 'border-charcoal-800 bg-charcoal-900 text-charcoal-500 cursor-not-allowed'
+                      : 'border-charcoal-700 bg-charcoal-800 text-charcoal-200 hover:bg-accent-600 hover:border-accent-500 hover:text-white'
+                  "
+                  @click="addProductToOrder(product)"
+                >
+                  {{ addedProductIds.has(product.id) ? t('orders.create.addedProduct') : t('orders.create.addProduct') }}
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <!-- Order Items -->
+          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
+            <h2 class="text-base font-semibold text-white">
+              {{ t('orders.create.itemsSection') }}
+            </h2>
+
+            <p v-if="fieldErrors.items" class="text-xs text-red-400">
+              {{ fieldErrors.items }}
+            </p>
+
+            <div
+              v-if="orderItems.length === 0"
+              class="rounded-lg border border-dashed border-charcoal-700 bg-charcoal-950/40 px-4 py-8 text-center text-xs text-charcoal-400"
+            >
+              {{ t('orders.create.emptyItems') }}
+            </div>
+
+            <div v-else class="space-y-3">
+              <div
+                v-for="(item, index) in orderItems"
+                :key="item.product_id"
+                class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 p-4 space-y-3"
+              >
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-semibold text-white">{{ item.product_name }}</span>
+                      <span
+                        v-if="item.product_sku"
+                        dir="ltr"
+                        class="rounded bg-charcoal-800 px-1.5 py-0.5 text-[11px] text-charcoal-300"
+                      >
+                        {{ item.product_sku }}
+                      </span>
+                    </div>
+                    <div class="text-xs text-charcoal-400 mt-0.5">
+                      {{
+                        t('orders.create.defaultPrice', {
+                          price: formatToman(item.default_price, t('orders.currency')),
+                        })
+                      }}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    :disabled="isSubmitting"
+                    @click="removeOrderItem(index)"
+                  >
+                    {{ t('orders.create.removeItem') }}
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 items-start">
+                  <!-- Quantity -->
+                  <div>
+                    <label :for="`item-qty-${item.product_id}`" class="block text-xs text-charcoal-300 mb-1">
+                      {{ t('orders.fields.quantity') }}
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-2.5 py-1.5 text-sm text-charcoal-200 hover:bg-charcoal-700 disabled:opacity-40"
+                        :aria-label="t('orders.create.decreaseQty')"
+                        :disabled="isSubmitting"
+                        @click="stepQuantity(index, -1)"
+                      >
+                        −
+                      </button>
+                      <input
+                        :id="`item-qty-${item.product_id}`"
+                        v-model="item.quantity_input"
+                        type="text"
+                        inputmode="numeric"
+                        dir="ltr"
+                        :disabled="isSubmitting"
+                        class="w-full rounded-lg border bg-charcoal-900 px-3 py-1.5 text-center text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                        :class="fieldErrors[`items.${index}.quantity`] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                        @input="clearErrorKey(`items.${index}.quantity`)"
+                      />
+                      <button
+                        type="button"
+                        class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-2.5 py-1.5 text-sm text-charcoal-200 hover:bg-charcoal-700 disabled:opacity-40"
+                        :aria-label="t('orders.create.increaseQty')"
+                        :disabled="isSubmitting"
+                        @click="stepQuantity(index, 1)"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <p v-if="fieldErrors[`items.${index}.quantity`]" class="mt-1 text-xs text-red-400">
+                      {{ fieldErrors[`items.${index}.quantity`] }}
+                    </p>
+                  </div>
+
+                  <!-- Unit price override -->
+                  <div>
+                    <label :for="`item-price-${item.product_id}`" class="block text-xs text-charcoal-300 mb-1">
+                      {{ t('orders.fields.unitPrice') }} ({{ t('orders.currency') }})
+                    </label>
+                    <input
+                      :id="`item-price-${item.product_id}`"
+                      v-model="item.unit_price_input"
+                      type="text"
+                      inputmode="numeric"
+                      dir="ltr"
+                      :disabled="isSubmitting"
+                      :placeholder="
+                        t('orders.create.overridePricePlaceholder', {
+                          price: formatInteger(item.default_price),
+                        })
+                      "
+                      class="w-full rounded-lg border bg-charcoal-900 px-3 py-1.5 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
+                      :class="fieldErrors[`items.${index}.unit_price`] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                      @input="clearErrorKey(`items.${index}.unit_price`)"
+                    />
+                    <button
+                      v-if="isPriceOverridden(item)"
+                      type="button"
+                      class="mt-1 text-[11px] text-accent-400 hover:text-accent-300"
+                      :disabled="isSubmitting"
+                      @click="revertItemPrice(index)"
+                    >
+                      {{ t('orders.create.revertPrice') }}
+                    </button>
+                    <p v-if="fieldErrors[`items.${index}.unit_price`]" class="mt-1 text-xs text-red-400">
+                      {{ fieldErrors[`items.${index}.unit_price`] }}
+                    </p>
+                  </div>
+
+                  <!-- Line total -->
+                  <div class="sm:text-end">
+                    <div class="text-xs text-charcoal-400 mb-1">
+                      {{ t('orders.fields.lineTotal') }}
+                    </div>
+                    <div class="text-sm font-semibold text-white py-1.5">
+                      {{ formatToman(getLineTotal(item), t('orders.currency')) }}
+                    </div>
+                  </div>
+                </div>
+
+                <p v-if="fieldErrors[`items.${index}.product_id`]" class="text-xs text-red-400">
+                  {{ fieldErrors[`items.${index}.product_id`] }}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Order Notes -->
+          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-3">
+            <label for="order-notes" class="block text-base font-semibold text-white">
+              {{ t('orders.create.notesSection') }}
+            </label>
+            <textarea
+              id="order-notes"
+              v-model="orderNotes"
+              rows="3"
+              :disabled="isSubmitting"
+              :placeholder="t('orders.create.notesPlaceholder')"
+              class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+              :class="fieldErrors.notes ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+              @input="clearErrorKey('notes')"
+            ></textarea>
+            <p v-if="fieldErrors.notes" class="text-xs text-red-400">
+              {{ fieldErrors.notes }}
+            </p>
+          </section>
+        </div>
+
+        <!-- Financial Summary & Submit -->
+        <div class="space-y-6">
+          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-5 lg:sticky lg:top-6">
+            <h2 class="text-base font-semibold text-white">
+              {{ t('orders.create.summarySection') }}
+            </h2>
+
+            <dl class="space-y-3 text-sm">
+              <div class="flex items-center justify-between text-charcoal-300">
+                <dt>{{ t('orders.create.itemsCount') }}</dt>
+                <dd class="font-medium text-white">{{ formatInteger(orderItems.length) }}</dd>
+              </div>
+
+              <div class="flex items-center justify-between text-charcoal-300">
+                <dt>{{ t('orders.fields.subtotal') }}</dt>
+                <dd class="font-medium text-white">
+                  {{ formatToman(subtotal, t('orders.currency')) }}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <label for="order-discount" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                {{ t('orders.fields.discount') }} ({{ t('orders.currency') }})
+              </label>
+              <input
+                id="order-discount"
+                v-model="discountInput"
+                type="text"
+                inputmode="numeric"
+                dir="ltr"
+                :disabled="isSubmitting"
+                :placeholder="t('orders.create.discountPlaceholder')"
+                class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
+                :class="
+                  fieldErrors.discount || discountExceedsSubtotal
+                    ? 'border-red-500/70'
+                    : 'border-charcoal-700 focus:border-accent-500'
+                "
+                @input="clearErrorKey('discount')"
+              />
+              <p class="mt-1 text-[11px] text-charcoal-400">
+                {{ t('orders.create.discountHint') }}
+              </p>
+              <p v-if="fieldErrors.discount" class="mt-1 text-xs text-red-400">
+                {{ fieldErrors.discount }}
+              </p>
+              <p v-else-if="discountExceedsSubtotal" class="mt-1 text-xs text-red-400">
+                {{ t('orders.validation.discountExceedsSubtotal') }}
+              </p>
+            </div>
+
+            <div class="border-t border-charcoal-800 pt-4 flex items-center justify-between">
+              <span class="text-sm font-semibold text-charcoal-200">
+                {{ t('orders.fields.total') }}
+              </span>
+              <span class="text-lg font-bold text-accent-400">
+                {{ formatToman(finalTotal, t('orders.currency')) }}
+              </span>
+            </div>
+
+            <div class="space-y-2.5 pt-2">
+              <button
+                type="submit"
+                :disabled="isSubmitting"
+                class="w-full rounded-lg bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {{ isSubmitting ? t('orders.create.submitting') : t('orders.create.submitButton') }}
+              </button>
+
+              <RouterLink
+                :to="{ name: 'orders' }"
+                class="block w-full rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-center text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+              >
+                {{ t('orders.create.cancel') }}
+              </RouterLink>
+            </div>
+          </section>
+        </div>
+      </form>
+    </div>
+  </DashboardLayout>
+</template>
