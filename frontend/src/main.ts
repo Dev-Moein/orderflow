@@ -1,8 +1,39 @@
 import { createApp } from 'vue'
+import { createPinia } from 'pinia'
 import './style.css'
 import App from './App.vue'
 import { i18n } from './i18n'
+import { router } from './router'
+import { configureApiAuth } from './services/api'
+import { useAuthStore } from './stores/auth'
 
-createApp(App)
-  .use(i18n)
-  .mount('#app')
+const app = createApp(App)
+const pinia = createPinia()
+
+app.use(pinia)
+
+const authStore = useAuthStore(pinia)
+
+configureApiAuth({
+  getToken: () => authStore.token,
+  onUnauthorized: (failedToken) => {
+    if (!authStore.token || (failedToken !== null && failedToken !== authStore.token)) {
+      return
+    }
+
+    authStore.clearAuth()
+
+    if (router.currentRoute.value.meta.requiresAuth) {
+      const fullPath = router.currentRoute.value.fullPath
+      void router.replace({
+        name: 'login',
+        query: fullPath && fullPath !== '/' ? { redirect: fullPath } : undefined,
+      })
+    }
+  },
+})
+
+app.use(router)
+app.use(i18n)
+
+app.mount('#app')
