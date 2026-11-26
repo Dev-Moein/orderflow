@@ -16,6 +16,9 @@ const isOrdersActive = computed(() => route.path.startsWith('/orders'))
 const isCustomersActive = computed(
   () => route.path === '/customers' || route.path.startsWith('/customers/'),
 )
+const isProductsActive = computed(
+  () => route.path === '/products' || route.path.startsWith('/products/'),
+)
 
 async function handleRetry(): Promise<void> {
   if (authStore.isVerifying) {
@@ -112,6 +115,22 @@ async function handleLogout(): Promise<void> {
             :class="isCustomersActive ? 'bg-accent-500' : 'bg-charcoal-500'"
           ></span>
           <span>{{ t('customers.navTitle') }}</span>
+        </RouterLink>
+
+        <RouterLink
+          :to="{ name: 'products' }"
+          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium border transition-colors"
+          :class="
+            isProductsActive
+              ? 'bg-accent-500/10 text-accent-400 border-accent-500/20'
+              : 'border-transparent text-charcoal-300 hover:bg-charcoal-800/70 hover:text-white'
+          "
+        >
+          <span
+            class="h-1.5 w-1.5 rounded-full"
+            :class="isProductsActive ? 'bg-accent-500' : 'bg-charcoal-500'"
+          ></span>
+          <span>{{ t('products.navTitle') }}</span>
         </RouterLink>
       </nav>
     </aside>
