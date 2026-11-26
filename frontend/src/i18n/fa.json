@@ -1,7 +1,54 @@
 {
   "app": {
     "name": "OrderFlow",
-    "tagline": "سیستم مدیریت سفارشات برای کسب‌وکارهای اینستاگرامی و واتساپی",
-    "status": "محیط توسعه با موفقیت راه‌اندازی شد"
-  }
+    "tagline": "مدیریت یکپارچه سفارشات برای کسب‌وکارهای اینستاگرامی و واتساپی"
+  },
+  "auth": {
+    "loginTitle": "ورود به حساب کاربری",
+    "loginSubtitle": "برای مدیریت سفارش‌ها و مشتریان وارد شوید",
+    "registerTitle": "ایجاد حساب کاربری",
+    "registerSubtitle": "حساب کاربری و فروشگاه خود را در چند ثانیه بسازید",
+    "name": "نام و نام خانوادگی",
+    "namePlaceholder": "مثلاً علی رضایی",
+    "email": "ایمیل",
+    "emailPlaceholder": "name{'@'}example.com",
+    "shopName": "نام فروشگاه (اختیاری)",
+    "shopNamePlaceholder": "مثلاً گالری علی",
+    "shopNameHint": "در صورت خالی ماندن، به‌صورت خودکار «فروشگاه {name}» ثبت می‌شود.",
+    "password": "رمز عبور",
+    "passwordPlaceholder": "حداقل ۸ کاراکتر",
+    "passwordConfirmation": "تکرار رمز عبور",
+    "passwordConfirmationPlaceholder": "رمز عبور را دوباره وارد کنید",
+    "loginButton": "ورود",
+    "loggingIn": "در حال ورود...",
+    "registerButton": "ثبت‌نام و ساخت فروشگاه",
+    "registering": "در حال ثبت‌نام...",
+    "noAccount": "حساب کاربری ندارید؟",
+    "goToRegister": "ثبت‌نام کنید",
+    "hasAccount": "قبلاً ثبت‌نام کرده‌اید؟",
+    "goToLogin": "وارد شوید",
+    "logout": "خروج از حساب",
+    "loggingOut": "در حال خروج..."
+  },
+  "validation": {
+    "required": "تکمیل این فیلد الزامی است.",
+    "email": "لطفاً یک نشانی ایمیل معتبر وارد کنید.",
+    "minPassword": "رمز عبور باید حداقل ۸ کاراکتر باشد.",
+    "passwordMismatch": "رمز عبور و تکرار آن یکسان نیستند."
+  },
+  "errors": {
+    "network": "خطا در ارتباط با سرور. لطفاً اتصال اینترنت خود را بررسی کنید.",
+    "rateLimit": "تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.",
+    "generic": "خطایی رخ داد. لطفاً دوباره تلاش کنید."
+  },
+  "dashboard": {
+  "mainNavigation": "ناوبری اصلی",
+  "navTitle": "داشبورد",
+  "welcome": "خوش آمدید، {name}",
+  "accountSummary": "اطلاعات حساب و فروشگاه",
+  "userName": "نام کاربر",
+  "userEmail": "ایمیل",
+  "shopName": "نام فروشگاه",
+  "noShop": "ثبت نشده"
+}
 }

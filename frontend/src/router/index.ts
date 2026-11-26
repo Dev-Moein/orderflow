@@ -1,6 +1,7 @@
 import { defineComponent } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { getSafeRedirectPath } from '../utils/authForm'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -9,22 +10,10 @@ declare module 'vue-router' {
   }
 }
 
-const EmptyPlaceholder = defineComponent({
-  name: 'EmptyPlaceholder',
+const EmptyRoot = defineComponent({
+  name: 'EmptyRoot',
   render: () => null,
 })
-
-function getSafeRedirectPath(fullPath: string): string | undefined {
-  if (!fullPath.startsWith('/') || fullPath.startsWith('//')) {
-    return undefined
-  }
-
-  if (fullPath === '/login' || fullPath === '/register' || fullPath === '/') {
-    return undefined
-  }
-
-  return fullPath
-}
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -32,24 +21,24 @@ export const router = createRouter({
     {
       path: '/',
       name: 'home',
-      component: EmptyPlaceholder,
+      component: EmptyRoot,
     },
     {
       path: '/login',
       name: 'login',
-      component: EmptyPlaceholder,
+      component: () => import('../views/LoginView.vue'),
       meta: { guestOnly: true },
     },
     {
       path: '/register',
       name: 'register',
-      component: EmptyPlaceholder,
+      component: () => import('../views/RegisterView.vue'),
       meta: { guestOnly: true },
     },
     {
       path: '/dashboard',
       name: 'dashboard',
-      component: EmptyPlaceholder,
+      component: () => import('../views/DashboardView.vue'),
       meta: { requiresAuth: true },
     },
   ],
