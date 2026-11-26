@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ShopController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -38,4 +39,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/customers/{id}', [CustomerController::class, 'update'])->whereNumber('id');
     Route::delete('/customers/{id}', [CustomerController::class, 'destroy'])->whereNumber('id');
     Route::post('/customers/{id}/restore', [CustomerController::class, 'restore'])->whereNumber('id');
+
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::post('/products', [ProductController::class, 'store']);
+    Route::get('/products/{id}', [ProductController::class, 'show'])->whereNumber('id');
+    Route::put('/products/{id}', [ProductController::class, 'update'])->whereNumber('id');
+    Route::delete('/products/{id}', [ProductController::class, 'destroy'])->whereNumber('id');
+    Route::post('/products/{id}/restore', [ProductController::class, 'restore'])->whereNumber('id');
 });
