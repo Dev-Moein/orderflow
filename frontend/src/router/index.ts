@@ -59,6 +59,30 @@ export const router = createRouter({
       component: () => import('../views/OrderDetailView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/customers',
+      name: 'customers',
+      component: () => import('../views/CustomersListView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/customers/new',
+      name: 'customers-create',
+      component: () => import('../views/CustomerCreateView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/customers/:id',
+      name: 'customers-show',
+      component: () => import('../views/CustomerDetailsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/customers/:id/edit',
+      name: 'customers-edit',
+      component: () => import('../views/CustomerEditView.vue'),
+      meta: { requiresAuth: true },
+    },
   ],
 })
 

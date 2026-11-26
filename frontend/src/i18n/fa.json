@@ -235,5 +235,118 @@
       "pageOf": "صفحه {page} از {total}",
       "totalItems": "مجموع {total} مورد"
     }
+  },
+  "customers": {
+    "navTitle": "مشتریان",
+    "status": {
+      "active": "فعال",
+      "archived": "آرشیوشده"
+    },
+    "fields": {
+      "name": "نام مشتری",
+      "phone": "شماره تماس",
+      "email": "ایمیل",
+      "status": "وضعیت",
+      "createdAt": "تاریخ ثبت"
+    },
+    "list": {
+      "title": "مشتریان",
+      "subtitle": "مشاهده و جستجوی مشتریان فعال و آرشیوشده فروشگاه",
+      "createButton": "ایجاد مشتری",
+      "searchPlaceholder": "جستجو بر اساس نام یا شماره تماس...",
+      "searchLabel": "جستجوی مشتری",
+      "filterLabel": "فیلتر وضعیت مشتریان",
+      "activeTab": "مشتریان فعال",
+      "archivedTab": "مشتریان آرشیوشده",
+      "actions": "عملیات",
+      "viewAction": "مشاهده",
+      "loading": "در حال دریافت مشتریان...",
+      "updating": "در حال بروزرسانی...",
+      "clearSearch": "پاک کردن جستجو",
+      "emptyActive": "هنوز مشتری فعالی ثبت نشده است.",
+      "emptyArchived": "مشتری آرشیوشده‌ای وجود ندارد.",
+      "emptySearch": "مشتری‌ای مطابق با جستجوی شما یافت نشد.",
+      "createdSuccess": "مشتری «{name}» با موفقیت ثبت شد.",
+      "createdSuccessGeneric": "مشتری با موفقیت ثبت شد.",
+      "dismissNotice": "بستن پیام"
+    },
+    "create": {
+      "title": "ایجاد مشتری",
+      "subtitle": "مشخصات مشتری جدید را برای ثبت در فروشگاه وارد کنید.",
+      "backToCustomers": "بازگشت به مشتریان",
+      "formTitle": "اطلاعات مشتری",
+      "namePlaceholder": "مثلاً سارا کریمی",
+      "phonePlaceholder": "مثلاً 09123456789",
+      "emailLabel": "ایمیل (اختیاری)",
+      "emailPlaceholder": "name{'@'}example.com",
+      "addressLabel": "نشانی (اختیاری)",
+      "addressPlaceholder": "نشانی کامل مشتری...",
+      "notesLabel": "یادداشت (اختیاری)",
+      "notesPlaceholder": "توضیحات تکمیلی درباره مشتری...",
+      "submitButton": "ثبت مشتری",
+      "submitting": "در حال ثبت مشتری...",
+      "cancel": "انصراف"
+    },
+    "validation": {
+      "nameMax": "نام مشتری نمی‌تواند بیشتر از ۲۵۵ کاراکتر باشد.",
+      "phoneMax": "شماره تماس نمی‌تواند بیشتر از ۳۰ کاراکتر باشد.",
+      "emailMax": "نشانی ایمیل نمی‌تواند بیشتر از ۲۵۵ کاراکتر باشد.",
+      "addressMax": "نشانی نمی‌تواند بیشتر از ۱٬۰۰۰ کاراکتر باشد.",
+      "notesMax": "یادداشت نمی‌تواند بیشتر از ۲٬۰۰۰ کاراکتر باشد."
+    },
+    "errors": {
+      "loadList": "خطا در دریافت فهرست مشتریان.",
+      "loadDetail": "خطا در دریافت جزئیات مشتری.",
+      "forbidden": "دسترسی به مشتریان امکان‌پذیر نیست. لطفاً وضعیت فروشگاه حساب خود را بررسی کنید.",
+      "createFailed": "ثبت مشتری با خطا مواجه شد.",
+      "updateFailed": "ویرایش اطلاعات مشتری با خطا مواجه شد.",
+      "archiveFailed": "آرشیو کردن مشتری با خطا مواجه شد.",
+      "restoreFailed": "بازیابی مشتری با خطا مواجه شد.",
+      "notFound": "مشتری مورد نظر یافت نشد."
+    },
+    "detail": {
+      "title": "جزئیات مشتری",
+      "loading": "در حال دریافت اطلاعات مشتری...",
+      "backToCustomers": "بازگشت به مشتریان",
+      "notFoundTitle": "مشتری یافت نشد",
+      "notFoundDescription": "مشتری مورد نظر وجود ندارد یا دسترسی به آن برای فروشگاه شما مجاز نیست.",
+      "basicInfoSection": "اطلاعات پایه",
+      "accountInfoSection": "اطلاعات حساب",
+      "customerId": "شناسه مشتری",
+      "address": "نشانی",
+      "notes": "یادداشت",
+      "updatedAt": "آخرین بروزرسانی",
+      "archivedAt": "تاریخ آرشیو",
+      "notProvided": "ثبت نشده",
+      "updatedSuccess": "اطلاعات مشتری با موفقیت بروزرسانی شد.",
+      "archivedSuccess": "مشتری با موفقیت آرشیو شد. سفارش‌های ثبت‌شده قبلی این مشتری همچنان حفظ شده‌اند.",
+      "restoredSuccess": "مشتری با موفقیت بازیابی و فعال شد.",
+      "dismissNotice": "بستن پیام"
+    },
+    "edit": {
+      "title": "ویرایش مشتری",
+      "subtitle": "اطلاعات مشتری را ویرایش و ذخیره کنید.",
+      "backToDetail": "بازگشت به جزئیات مشتری",
+      "archivedBlockedTitle": "امکان ویرایش مشتری آرشیوشده وجود ندارد",
+      "archivedBlockedDescription": "این مشتری در وضعیت آرشیو قرار دارد. برای ویرایش اطلاعات، ابتدا مشتری را از صفحه جزئیات بازیابی کنید.",
+      "submitButton": "ذخیره تغییرات",
+      "submitting": "در حال ذخیره تغییرات...",
+      "cancel": "انصراف"
+    },
+    "lifecycle": {
+      "editAction": "ویرایش",
+      "archiveAction": "آرشیو کردن",
+      "restoreAction": "بازیابی مشتری",
+      "archiveDialogTitle": "تأیید آرشیو کردن مشتری",
+      "archiveDialogDescription": "آیا از آرشیو کردن «{name}» اطمینان دارید؟",
+      "archiveDialogNote": "این مشتری به‌صورت دائمی حذف نمی‌شود؛ تنها به فهرست مشتریان آرشیوشده منتقل می‌گردد و تمام سفارش‌های قبلی او بدون تغییر باقی می‌مانند.",
+      "archiveConfirm": "تأیید و آرشیو",
+      "archiving": "در حال آرشیو...",
+      "restoreDialogTitle": "تأیید بازیابی مشتری",
+      "restoreDialogDescription": "آیا از بازیابی «{name}» به وضعیت فعال اطمینان دارید؟ پس از بازیابی، امکان ویرایش و انتخاب این مشتری در سفارش‌های جدید دوباره فعال می‌شود.",
+      "restoreConfirm": "تأیید و بازیابی",
+      "restoring": "در حال بازیابی...",
+      "dialogClose": "انصراف"
+    }
   }
 }

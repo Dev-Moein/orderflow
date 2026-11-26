@@ -1,3 +1,4 @@
+import type { Customer } from './customer'
 import type { PaginatedResponse, PaginationQuery } from './pagination'
 
 export type OrderStatus =
@@ -8,17 +9,7 @@ export type OrderStatus =
   | 'delivered'
   | 'cancelled'
 
-export interface OrderCustomer {
-  id: number
-  name: string
-  phone: string
-  email: string | null
-  address: string | null
-  notes: string | null
-  deleted_at: string | null
-  created_at: string | null
-  updated_at: string | null
-}
+export type OrderCustomer = Customer
 
 export interface OrderItem {
   id: number
