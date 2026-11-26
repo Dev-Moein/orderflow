@@ -56,10 +56,17 @@ router.beforeEach(async (to) => {
   }
 
   if (to.name === 'home') {
-    return authStore.isAuthenticated ? { name: 'dashboard' } : { name: 'login' }
+    if (authStore.isAuthenticated || (authStore.token && authStore.sessionError)) {
+      return { name: 'dashboard' }
+    }
+    return { name: 'login' }
   }
 
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
+    if (authStore.token && authStore.sessionError) {
+      return true
+    }
+
     const redirect = getSafeRedirectPath(to.fullPath)
     return {
       name: 'login',

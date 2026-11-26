@@ -42,13 +42,17 @@
     "generic": "خطایی رخ داد. لطفاً دوباره تلاش کنید."
   },
   "dashboard": {
-  "mainNavigation": "ناوبری اصلی",
-  "navTitle": "داشبورد",
-  "welcome": "خوش آمدید، {name}",
-  "accountSummary": "اطلاعات حساب و فروشگاه",
-  "userName": "نام کاربر",
-  "userEmail": "ایمیل",
-  "shopName": "نام فروشگاه",
-  "noShop": "ثبت نشده"
-}
+    "mainNavigation": "ناوبری اصلی",
+    "navTitle": "داشبورد",
+    "welcome": "خوش آمدید، {name}",
+    "accountSummary": "اطلاعات حساب و فروشگاه",
+    "userName": "نام کاربر",
+    "userEmail": "ایمیل",
+    "shopName": "نام فروشگاه",
+    "noShop": "ثبت نشده",
+    "verifyingSession": "در حال بررسی اعتبار نشست...",
+    "sessionVerifyErrorTitle": "خطا در بررسی وضعیت نشست",
+    "sessionVerifyError": "امکان برقراری ارتباط با سرور وجود نداشت. نشست شما همچنان ذخیره شده است؛ می‌توانید دوباره تلاش کنید.",
+    "retry": "تلاش مجدد"
+  }
 }

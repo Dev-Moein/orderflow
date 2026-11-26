@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as authApi from '../services/auth'
@@ -8,6 +9,8 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(getStoredToken())
   const user = ref<User | null>(null)
   const initialized = ref(false)
+  const isVerifying = ref(false)
+  const sessionError = ref(false)
 
   let sessionVersion = 0
   let authOperationVersion = 0
@@ -21,6 +24,8 @@ export const useAuthStore = defineStore('auth', () => {
     authOperationVersion++
     token.value = null
     user.value = null
+    isVerifying.value = false
+    sessionError.value = false
     fetchUserPromise = null
     clearStoredToken()
   }
@@ -30,6 +35,8 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = newToken
     user.value = newUser
     initialized.value = true
+    isVerifying.value = false
+    sessionError.value = false
     fetchUserPromise = null
     setStoredToken(newToken)
   }
@@ -79,6 +86,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUser(): Promise<User | null> {
     if (!token.value) {
       user.value = null
+      isVerifying.value = false
+      sessionError.value = false
       initialized.value = true
       return null
     }
@@ -91,6 +100,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     fetchUserVersion = currentVersion
+    isVerifying.value = true
+    sessionError.value = false
 
     fetchUserPromise = (async () => {
       try {
@@ -98,13 +109,23 @@ export const useAuthStore = defineStore('auth', () => {
 
         if (sessionVersion === currentVersion && token.value === currentToken) {
           user.value = data.user
+          sessionError.value = false
           return data.user
         }
 
         return user.value
-      } catch {
+      } catch (error) {
+        const isUnauthorized =
+          axios.isAxiosError(error) && error.response?.status === 401
+
         if (sessionVersion === currentVersion && token.value === currentToken) {
-          clearAuth()
+          if (isUnauthorized) {
+            clearAuth()
+            return null
+          }
+
+          user.value = null
+          sessionError.value = true
           return null
         }
 
@@ -112,6 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
       } finally {
         if (sessionVersion === currentVersion) {
           initialized.value = true
+          isVerifying.value = false
         }
         if (fetchUserVersion === currentVersion) {
           fetchUserPromise = null
@@ -145,6 +167,8 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     user,
     initialized,
+    isVerifying,
+    sessionError,
     isAuthenticated,
     login,
     register,
