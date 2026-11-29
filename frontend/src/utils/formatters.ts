@@ -72,3 +72,31 @@ export function formatDateTime(
 
   return dateTimeFormatter.format(parsed)
 }
+
+const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹']
+
+function toPersianDigits(input: string): string {
+  return input.replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)] ?? digit)
+}
+
+export function formatJalaliDateString(
+  value: string | null | undefined,
+  options?: { short?: boolean },
+  fallback = '—',
+): string {
+  if (!value) {
+    return fallback
+  }
+
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) {
+    return fallback
+  }
+
+  const [, year, month, day] = match
+  if (options?.short) {
+    return toPersianDigits(`${month}/${day}`)
+  }
+
+  return toPersianDigits(`${year}/${month}/${day}`)
+}
