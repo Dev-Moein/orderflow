@@ -14,7 +14,8 @@ import type {
   OrderCustomer,
 } from '../types/order'
 import { extractApiErrors, isValidEmail } from '../utils/authForm'
-import { formatInteger, formatToman } from '../utils/formatters'
+import { MAX_CUSTOMER_EMAIL_LENGTH } from '../utils/customerForm'
+import { formatInteger, formatToman, normalizeDigits } from '../utils/formatters'
 
 interface OrderDraftItem {
   product_id: number
@@ -75,8 +76,11 @@ let productRequestId = 0
 let lastCustomerQuery = ''
 let lastProductQuery = ''
 
+let customerAbortController: AbortController | null = null
+let productAbortController: AbortController | null = null
+
 function parseNonNegativeInt(raw: string): number | null {
-  const trimmed = raw.trim()
+  const trimmed = normalizeDigits(raw.trim())
   if (trimmed === '') {
     return null
   }
@@ -168,15 +172,22 @@ async function fetchCustomerLookup(queryText = customerSearch.value.trim()): Pro
     return
   }
 
+  customerAbortController?.abort()
+  const controller = new AbortController()
+  customerAbortController = controller
+
   const reqId = ++customerRequestId
   isSearchingCustomers.value = true
   customerLookupError.value = null
 
   try {
-    const response = await searchCustomers({
-      search: queryText || undefined,
-      per_page: 10,
-    })
+    const response = await searchCustomers(
+      {
+        search: queryText || undefined,
+        per_page: 10,
+      },
+      { signal: controller.signal },
+    )
 
     if (reqId !== customerRequestId) {
       return
@@ -186,7 +197,7 @@ async function fetchCustomerLookup(queryText = customerSearch.value.trim()): Pro
     lastCustomerQuery = queryText
     hasLoadedCustomers.value = true
   } catch (error) {
-    if (reqId !== customerRequestId) {
+    if (reqId !== customerRequestId || axios.isCancel(error)) {
       return
     }
     if (axios.isAxiosError(error) && error.response?.status === 401) {
@@ -209,15 +220,22 @@ async function fetchProductLookup(queryText = productSearch.value.trim()): Promi
     return
   }
 
+  productAbortController?.abort()
+  const controller = new AbortController()
+  productAbortController = controller
+
   const reqId = ++productRequestId
   isSearchingProducts.value = true
   productLookupError.value = null
 
   try {
-    const response = await searchActiveProducts({
-      search: queryText || undefined,
-      per_page: 10,
-    })
+    const response = await searchActiveProducts(
+      {
+        search: queryText || undefined,
+        per_page: 10,
+      },
+      { signal: controller.signal },
+    )
 
     if (reqId !== productRequestId) {
       return
@@ -227,7 +245,7 @@ async function fetchProductLookup(queryText = productSearch.value.trim()): Promi
     lastProductQuery = queryText
     hasLoadedProducts.value = true
   } catch (error) {
-    if (reqId !== productRequestId) {
+    if (reqId !== productRequestId || axios.isCancel(error)) {
       return
     }
     if (axios.isAxiosError(error) && error.response?.status === 401) {
@@ -307,9 +325,26 @@ function addProductToOrder(product: ProductLookupItem): void {
 
 function removeOrderItem(index: number): void {
   orderItems.value.splice(index, 1)
-  clearErrorKey(`items.${index}.quantity`)
-  clearErrorKey(`items.${index}.unit_price`)
-  clearErrorKey(`items.${index}.product_id`)
+
+  const nextItemErrors: Record<string, string> = {}
+  for (const [key, message] of Object.entries(fieldErrors)) {
+    const match = key.match(/^items\.(\d+)\.(.+)$/)
+    if (!match) {
+      continue
+    }
+
+    delete fieldErrors[key]
+    const rowIdx = Number(match[1])
+    const fieldName = match[2]
+
+    if (rowIdx < index) {
+      nextItemErrors[key] = message
+    } else if (rowIdx > index) {
+      nextItemErrors[`items.${rowIdx - 1}.${fieldName}`] = message
+    }
+  }
+
+  Object.assign(fieldErrors, nextItemErrors)
 }
 
 function stepQuantity(index: number, delta: number): void {
@@ -361,8 +396,12 @@ function validateForm(): boolean {
       fieldErrors['new_customer.phone'] = t('orders.validation.phoneMax')
     }
 
-    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
-      fieldErrors['new_customer.email'] = t('validation.email')
+    if (trimmedEmail) {
+      if (trimmedEmail.length > MAX_CUSTOMER_EMAIL_LENGTH) {
+        fieldErrors['new_customer.email'] = t('customers.validation.emailMax')
+      } else if (!isValidEmail(trimmedEmail)) {
+        fieldErrors['new_customer.email'] = t('validation.email')
+      }
     }
 
     if (trimmedAddress.length > 1000) {
@@ -426,7 +465,7 @@ function validateForm(): boolean {
 
 function buildPayload(): OrderCreatePayload {
   const items: OrderCreateItemPayload[] = orderItems.value.map((item) => {
-    const quantity = Number(item.quantity_input.trim())
+    const quantity = parseNonNegativeInt(item.quantity_input) ?? 0
     const overridePrice = parseNonNegativeInt(item.unit_price_input)
 
     if (overridePrice !== null) {
@@ -487,7 +526,7 @@ async function handleSubmit(): Promise<void> {
       name: 'orders',
       query: {
         created: '1',
-        order_number: response.order.order_number,
+        ...(response?.order?.order_number ? { order_number: response.order.order_number } : {}),
       },
     })
   } catch (error) {
@@ -504,7 +543,26 @@ async function handleSubmit(): Promise<void> {
       }
 
       if (status === 422 || status === 429 || !error.response) {
-        const parsed = extractApiErrors(error, t)
+        const knownFields: string[] = [
+          'items',
+          'discount',
+          'notes',
+          ...(customerMode.value === 'existing'
+            ? ['customer_id']
+            : [
+                'new_customer.name',
+                'new_customer.phone',
+                'new_customer.email',
+                'new_customer.address',
+                'new_customer.notes',
+              ]),
+          ...orderItems.value.flatMap((_, idx) => [
+            `items.${idx}.product_id`,
+            `items.${idx}.quantity`,
+            `items.${idx}.unit_price`,
+          ]),
+        ]
+        const parsed = extractApiErrors(error, t, knownFields)
         generalError.value = parsed.general
         Object.assign(fieldErrors, parsed.fields)
         return
@@ -537,6 +595,10 @@ onBeforeUnmount(() => {
   clearProductTimer()
   customerRequestId++
   productRequestId++
+  customerAbortController?.abort()
+  productAbortController?.abort()
+  customerAbortController = null
+  productAbortController = null
 })
 </script>
 
@@ -578,9 +640,14 @@ onBeforeUnmount(() => {
                 {{ t('orders.create.customerSection') }}
               </h2>
 
-              <div class="inline-flex rounded-lg border border-charcoal-700 bg-charcoal-950 p-1">
+              <div
+                role="group"
+                :aria-label="t('orders.create.customerSection')"
+                class="inline-flex rounded-lg border border-charcoal-700 bg-charcoal-950 p-1"
+              >
                 <button
                   type="button"
+                  :aria-pressed="customerMode === 'existing'"
                   class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   :class="
                     customerMode === 'existing'
@@ -594,6 +661,7 @@ onBeforeUnmount(() => {
                 </button>
                 <button
                   type="button"
+                  :aria-pressed="customerMode === 'new'"
                   class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                   :class="
                     customerMode === 'new'
@@ -721,12 +789,18 @@ onBeforeUnmount(() => {
                   v-model="newCustomer.name"
                   type="text"
                   :disabled="isSubmitting"
+                  :aria-invalid="Boolean(fieldErrors['new_customer.name'])"
+                  :aria-describedby="fieldErrors['new_customer.name'] ? 'new-customer-name-error' : undefined"
                   :placeholder="t('orders.create.customerNamePlaceholder')"
                   class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
                   :class="fieldErrors['new_customer.name'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
                   @input="clearErrorKey('new_customer.name')"
                 />
-                <p v-if="fieldErrors['new_customer.name']" class="mt-1 text-xs text-red-400">
+                <p
+                  v-if="fieldErrors['new_customer.name']"
+                  id="new-customer-name-error"
+                  class="mt-1 text-xs text-red-400"
+                >
                   {{ fieldErrors['new_customer.name'] }}
                 </p>
               </div>
@@ -741,12 +815,18 @@ onBeforeUnmount(() => {
                   type="text"
                   dir="ltr"
                   :disabled="isSubmitting"
+                  :aria-invalid="Boolean(fieldErrors['new_customer.phone'])"
+                  :aria-describedby="fieldErrors['new_customer.phone'] ? 'new-customer-phone-error' : undefined"
                   :placeholder="t('orders.create.customerPhonePlaceholder')"
                   class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
                   :class="fieldErrors['new_customer.phone'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
                   @input="clearErrorKey('new_customer.phone')"
                 />
-                <p v-if="fieldErrors['new_customer.phone']" class="mt-1 text-xs text-red-400">
+                <p
+                  v-if="fieldErrors['new_customer.phone']"
+                  id="new-customer-phone-error"
+                  class="mt-1 text-xs text-red-400"
+                >
                   {{ fieldErrors['new_customer.phone'] }}
                 </p>
               </div>
@@ -761,12 +841,18 @@ onBeforeUnmount(() => {
                   type="email"
                   dir="ltr"
                   :disabled="isSubmitting"
+                  :aria-invalid="Boolean(fieldErrors['new_customer.email'])"
+                  :aria-describedby="fieldErrors['new_customer.email'] ? 'new-customer-email-error' : undefined"
                   :placeholder="t('orders.create.customerEmailPlaceholder')"
                   class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
                   :class="fieldErrors['new_customer.email'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
                   @input="clearErrorKey('new_customer.email')"
                 />
-                <p v-if="fieldErrors['new_customer.email']" class="mt-1 text-xs text-red-400">
+                <p
+                  v-if="fieldErrors['new_customer.email']"
+                  id="new-customer-email-error"
+                  class="mt-1 text-xs text-red-400"
+                >
                   {{ fieldErrors['new_customer.email'] }}
                 </p>
               </div>
@@ -780,12 +866,18 @@ onBeforeUnmount(() => {
                   v-model="newCustomer.address"
                   rows="2"
                   :disabled="isSubmitting"
+                  :aria-invalid="Boolean(fieldErrors['new_customer.address'])"
+                  :aria-describedby="fieldErrors['new_customer.address'] ? 'new-customer-address-error' : undefined"
                   :placeholder="t('orders.create.customerAddressPlaceholder')"
                   class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
                   :class="fieldErrors['new_customer.address'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
                   @input="clearErrorKey('new_customer.address')"
                 ></textarea>
-                <p v-if="fieldErrors['new_customer.address']" class="mt-1 text-xs text-red-400">
+                <p
+                  v-if="fieldErrors['new_customer.address']"
+                  id="new-customer-address-error"
+                  class="mt-1 text-xs text-red-400"
+                >
                   {{ fieldErrors['new_customer.address'] }}
                 </p>
               </div>
@@ -799,12 +891,18 @@ onBeforeUnmount(() => {
                   v-model="newCustomer.notes"
                   type="text"
                   :disabled="isSubmitting"
+                  :aria-invalid="Boolean(fieldErrors['new_customer.notes'])"
+                  :aria-describedby="fieldErrors['new_customer.notes'] ? 'new-customer-notes-error' : undefined"
                   :placeholder="t('orders.create.customerNotesPlaceholder')"
                   class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
                   :class="fieldErrors['new_customer.notes'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
                   @input="clearErrorKey('new_customer.notes')"
                 />
-                <p v-if="fieldErrors['new_customer.notes']" class="mt-1 text-xs text-red-400">
+                <p
+                  v-if="fieldErrors['new_customer.notes']"
+                  id="new-customer-notes-error"
+                  class="mt-1 text-xs text-red-400"
+                >
                   {{ fieldErrors['new_customer.notes'] }}
                 </p>
               </div>
@@ -973,6 +1071,12 @@ onBeforeUnmount(() => {
                         inputmode="numeric"
                         dir="ltr"
                         :disabled="isSubmitting"
+                        :aria-invalid="Boolean(fieldErrors[`items.${index}.quantity`])"
+                        :aria-describedby="
+                          fieldErrors[`items.${index}.quantity`]
+                            ? `item-qty-error-${item.product_id}`
+                            : undefined
+                        "
                         class="w-full rounded-lg border bg-charcoal-900 px-3 py-1.5 text-center text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
                         :class="fieldErrors[`items.${index}.quantity`] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
                         @input="clearErrorKey(`items.${index}.quantity`)"
@@ -987,7 +1091,11 @@ onBeforeUnmount(() => {
                         +
                       </button>
                     </div>
-                    <p v-if="fieldErrors[`items.${index}.quantity`]" class="mt-1 text-xs text-red-400">
+                    <p
+                      v-if="fieldErrors[`items.${index}.quantity`]"
+                      :id="`item-qty-error-${item.product_id}`"
+                      class="mt-1 text-xs text-red-400"
+                    >
                       {{ fieldErrors[`items.${index}.quantity`] }}
                     </p>
                   </div>
@@ -1004,6 +1112,12 @@ onBeforeUnmount(() => {
                       inputmode="numeric"
                       dir="ltr"
                       :disabled="isSubmitting"
+                      :aria-invalid="Boolean(fieldErrors[`items.${index}.unit_price`])"
+                      :aria-describedby="
+                        fieldErrors[`items.${index}.unit_price`]
+                          ? `item-price-error-${item.product_id}`
+                          : undefined
+                      "
                       :placeholder="
                         t('orders.create.overridePricePlaceholder', {
                           price: formatInteger(item.default_price),
@@ -1022,7 +1136,11 @@ onBeforeUnmount(() => {
                     >
                       {{ t('orders.create.revertPrice') }}
                     </button>
-                    <p v-if="fieldErrors[`items.${index}.unit_price`]" class="mt-1 text-xs text-red-400">
+                    <p
+                      v-if="fieldErrors[`items.${index}.unit_price`]"
+                      :id="`item-price-error-${item.product_id}`"
+                      class="mt-1 text-xs text-red-400"
+                    >
                       {{ fieldErrors[`items.${index}.unit_price`] }}
                     </p>
                   </div>
@@ -1055,12 +1173,14 @@ onBeforeUnmount(() => {
               v-model="orderNotes"
               rows="3"
               :disabled="isSubmitting"
+              :aria-invalid="Boolean(fieldErrors.notes)"
+              :aria-describedby="fieldErrors.notes ? 'order-notes-error' : undefined"
               :placeholder="t('orders.create.notesPlaceholder')"
               class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
               :class="fieldErrors.notes ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
               @input="clearErrorKey('notes')"
             ></textarea>
-            <p v-if="fieldErrors.notes" class="text-xs text-red-400">
+            <p v-if="fieldErrors.notes" id="order-notes-error" class="text-xs text-red-400">
               {{ fieldErrors.notes }}
             </p>
           </section>
@@ -1098,6 +1218,8 @@ onBeforeUnmount(() => {
                 inputmode="numeric"
                 dir="ltr"
                 :disabled="isSubmitting"
+                :aria-invalid="Boolean(fieldErrors.discount || discountExceedsSubtotal)"
+                :aria-describedby="fieldErrors.discount ? 'order-discount-error' : undefined"
                 :placeholder="t('orders.create.discountPlaceholder')"
                 class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
                 :class="
@@ -1110,7 +1232,7 @@ onBeforeUnmount(() => {
               <p class="mt-1 text-[11px] text-charcoal-400">
                 {{ t('orders.create.discountHint') }}
               </p>
-              <p v-if="fieldErrors.discount" class="mt-1 text-xs text-red-400">
+              <p v-if="fieldErrors.discount" id="order-discount-error" class="mt-1 text-xs text-red-400">
                 {{ fieldErrors.discount }}
               </p>
               <p v-else-if="discountExceedsSubtotal" class="mt-1 text-xs text-red-400">

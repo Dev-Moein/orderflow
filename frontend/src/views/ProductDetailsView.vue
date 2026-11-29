@@ -8,6 +8,7 @@ import { archiveProduct, getProduct, restoreProduct } from '../services/products
 import { useAuthStore } from '../stores/auth'
 import type { Product } from '../types/product'
 import { extractApiErrors } from '../utils/authForm'
+import { handleDialogTabKey } from '../utils/focusTrap'
 import { formatDateTime, formatInteger, formatToman } from '../utils/formatters'
 
 const { t } = useI18n()
@@ -27,6 +28,7 @@ const pendingAction = ref<'archive' | 'restore' | null>(null)
 const isMutating = ref(false)
 const mutationError = ref<string | null>(null)
 const dialogCancelRef = ref<HTMLButtonElement | null>(null)
+const dialogPanelRef = ref<HTMLElement | null>(null)
 let previouslyFocusedElement: HTMLElement | null = null
 
 let activeRequestId = 0
@@ -140,9 +142,16 @@ function handleBackdropClick(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && pendingAction.value !== null && !isMutating.value) {
-    closeLifecycleDialog()
+  if (pendingAction.value === null) {
+    return
   }
+
+  if (event.key === 'Escape' && !isMutating.value) {
+    closeLifecycleDialog()
+    return
+  }
+
+  handleDialogTabKey(event, dialogPanelRef.value)
 }
 
 async function refreshProductSilently(targetId: number): Promise<void> {
@@ -176,7 +185,7 @@ async function confirmLifecycleAction(): Promise<void> {
     if (action === 'archive') {
       await archiveProduct(targetId)
 
-      activeRequestId++
+      const refreshRequestId = ++activeRequestId
       if (parsedProductId.value !== targetId) {
         return
       }
@@ -189,7 +198,7 @@ async function confirmLifecycleAction(): Promise<void> {
       try {
         const refreshed = await getProduct(targetId)
 
-        if (parsedProductId.value !== targetId) {
+        if (refreshRequestId !== activeRequestId || parsedProductId.value !== targetId) {
           return
         }
 
@@ -232,7 +241,9 @@ async function confirmLifecycleAction(): Promise<void> {
       return
     }
 
-    product.value = response.product
+    if (response?.product) {
+      product.value = response.product
+    }
     successMessage.value = t('products.details.restoredSuccess')
 
     resetLifecycleDialog()
@@ -296,14 +307,22 @@ async function confirmLifecycleAction(): Promise<void> {
         ? t('products.errors.archiveFailed')
         : t('products.errors.restoreFailed')
   } finally {
-    isMutating.value = false
+    if (parsedProductId.value === targetId) {
+      isMutating.value = false
+    }
   }
 }
+
+let activeAbortController: AbortController | null = null
 
 async function loadProduct(): Promise<void> {
   if (!authStore.isAuthenticated) {
     return
   }
+
+  activeAbortController?.abort()
+  const controller = new AbortController()
+  activeAbortController = controller
 
   const productId = parsedProductId.value
   const requestId = ++activeRequestId
@@ -311,6 +330,7 @@ async function loadProduct(): Promise<void> {
   product.value = null
   isNotFound.value = false
   errorMessage.value = null
+  isMutating.value = false
   resetLifecycleDialog()
 
   if (productId === null) {
@@ -323,7 +343,7 @@ async function loadProduct(): Promise<void> {
   isLoading.value = true
 
   try {
-    const response = await getProduct(productId)
+    const response = await getProduct(productId, { signal: controller.signal })
 
     if (requestId !== activeRequestId) {
       return
@@ -338,7 +358,7 @@ async function loadProduct(): Promise<void> {
     product.value = response.product
     hasLoaded.value = true
   } catch (error) {
-    if (requestId !== activeRequestId) {
+    if (requestId !== activeRequestId || axios.isCancel(error)) {
       return
     }
 
@@ -399,6 +419,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
   activeRequestId++
+  activeAbortController?.abort()
+  activeAbortController = null
 })
 </script>
 
@@ -654,6 +676,7 @@ onBeforeUnmount(() => {
       @click.self="handleBackdropClick"
     >
       <div
+        ref="dialogPanelRef"
         role="dialog"
         aria-modal="true"
         aria-labelledby="product-lifecycle-dialog-title"

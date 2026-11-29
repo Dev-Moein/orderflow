@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,7 +12,15 @@ class UpdateProductRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user !== null && $user->shop !== null;
+        if ($user === null || $user->shop === null) {
+            return false;
+        }
+
+        $product = Product::withTrashed()
+            ->where('shop_id', $user->shop->id)
+            ->findOrFail((int) $this->route('id'));
+
+        return $user->can('update', $product);
     }
 
     protected function prepareForValidation(): void

@@ -335,4 +335,37 @@ class DashboardTest extends TestCase
         // Auth + Shop + 4 dashboard aggregate queries <= 8 total queries
         $this->assertLessThanOrEqual(8, count($queries));
     }
+
+    public function test_zero_total_orders_and_orders_older_than_14_days(): void
+    {
+        // Frozen at 2026-11-26 06:30:00 UTC = 1405-09-05 10:00:00 Asia/Tehran
+        $this->travelTo(CarbonImmutable::parse('2026-11-26 06:30:00', 'UTC'));
+
+        [, $shop, $token] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+
+        // 100% discount (zero total) order today -> counted in order counts, adds 0 to sales
+        $this->createOrderAt($shop, $customer, 'ORD-000001', OrderStatus::Confirmed, 100000, 100000, '2026-11-26 04:00:00');
+
+        // Order older than 14 days (2026-11-01 = 1405-08-10, 25 days earlier) -> excluded from 14-day chart, included in breakdown
+        $this->createOrderAt($shop, $customer, 'ORD-000002', OrderStatus::Pending, 250000, 0, '2026-11-01 10:00:00');
+
+        $response = $this->withToken($token)
+            ->getJson('/api/dashboard')
+            ->assertStatus(200);
+
+        $response->assertJsonPath('summary.today_sales', 0)
+            ->assertJsonPath('summary.today_orders_count', 1)
+            ->assertJsonPath('summary.current_month_sales', 0)
+            ->assertJsonPath('summary.current_month_orders_count', 1)
+            ->assertJsonPath('summary.pending_orders_count', 1)
+            ->assertJsonPath('order_status_breakdown.confirmed', 1)
+            ->assertJsonPath('order_status_breakdown.pending', 1);
+
+        $chart = collect($response->json('sales_chart'));
+        $this->assertCount(14, $chart);
+        $this->assertSame(1, $chart->sum('orders_count'));
+        $this->assertSame(0, $chart->sum('sales'));
+        $this->assertSame(['date' => '1405-09-05', 'orders_count' => 1, 'sales' => 0], $chart->last());
+    }
 }

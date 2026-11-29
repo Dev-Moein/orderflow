@@ -9,6 +9,7 @@ import { getOrder, updateOrderStatus } from '../services/orders'
 import { useAuthStore } from '../stores/auth'
 import type { Order, OrderStatus } from '../types/order'
 import { extractApiErrors } from '../utils/authForm'
+import { handleDialogTabKey } from '../utils/focusTrap'
 import { formatDateTime, formatInteger, formatToman } from '../utils/formatters'
 import {
   canTransitionOrderStatus,
@@ -46,6 +47,7 @@ const isUpdatingStatus = ref(false)
 const statusSuccessMessage = ref<string | null>(null)
 
 const dialogNoteRef = ref<HTMLTextAreaElement | null>(null)
+const dialogPanelRef = ref<HTMLElement | null>(null)
 let previouslyFocusedElement: HTMLElement | null = null
 let activeRequestId = 0
 
@@ -153,9 +155,16 @@ function handleBackdropClick(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && pendingTargetStatus.value !== null && !isUpdatingStatus.value) {
-    closeStatusDialog()
+  if (pendingTargetStatus.value === null) {
+    return
   }
+
+  if (event.key === 'Escape' && !isUpdatingStatus.value) {
+    closeStatusDialog()
+    return
+  }
+
+  handleDialogTabKey(event, dialogPanelRef.value)
 }
 
 async function refreshOrderSilently(orderId: number): Promise<void> {
@@ -211,10 +220,12 @@ async function confirmStatusChange(): Promise<void> {
       return
     }
 
-    order.value = response.order
-    statusSuccessMessage.value = t('orders.statusActions.updatedSuccess', {
-      status: t(getOrderStatusLabelKey(response.order.status)),
-    })
+    if (response?.order) {
+      order.value = response.order
+      statusSuccessMessage.value = t('orders.statusActions.updatedSuccess', {
+        status: t(getOrderStatusLabelKey(response.order.status)),
+      })
+    }
 
     resetStatusDialogState()
     previouslyFocusedElement?.focus()
@@ -266,14 +277,22 @@ async function confirmStatusChange(): Promise<void> {
 
     statusError.value = t('orders.errors.updateStatusFailed')
   } finally {
-    isUpdatingStatus.value = false
+    if (parsedOrderId.value === targetOrderId) {
+      isUpdatingStatus.value = false
+    }
   }
 }
+
+let activeAbortController: AbortController | null = null
 
 async function loadOrder(): Promise<void> {
   if (!authStore.isAuthenticated) {
     return
   }
+
+  activeAbortController?.abort()
+  const controller = new AbortController()
+  activeAbortController = controller
 
   const orderId = parsedOrderId.value
   const requestId = ++activeRequestId
@@ -281,6 +300,7 @@ async function loadOrder(): Promise<void> {
   isNotFound.value = false
   errorMessage.value = null
   statusSuccessMessage.value = null
+  isUpdatingStatus.value = false
   resetStatusDialogState()
 
   if (orderId === null) {
@@ -294,7 +314,7 @@ async function loadOrder(): Promise<void> {
   isLoading.value = true
 
   try {
-    const response = await getOrder(orderId)
+    const response = await getOrder(orderId, { signal: controller.signal })
 
     if (requestId !== activeRequestId) {
       return
@@ -310,7 +330,7 @@ async function loadOrder(): Promise<void> {
     order.value = response.order
     hasLoaded.value = true
   } catch (error) {
-    if (requestId !== activeRequestId) {
+    if (requestId !== activeRequestId || axios.isCancel(error)) {
       return
     }
 
@@ -356,6 +376,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
   activeRequestId++
+  activeAbortController?.abort()
+  activeAbortController = null
 })
 </script>
 
@@ -760,6 +782,7 @@ onBeforeUnmount(() => {
       @click.self="handleBackdropClick"
     >
       <div
+        ref="dialogPanelRef"
         role="dialog"
         aria-modal="true"
         aria-labelledby="status-dialog-title"

@@ -117,7 +117,27 @@ class CreateOrderService
                 : $product->price;
 
             $quantity = (int) $item['quantity'];
+
+            if ($unitPrice < 0 || $quantity < 1) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.quantity" => ['The item quantity and unit price must be valid non-negative integers.'],
+                ]);
+            }
+
+            if ($unitPrice > 0 && $quantity > intdiv(PHP_INT_MAX, $unitPrice)) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.quantity" => ['The item line total exceeds the maximum allowed amount.'],
+                ]);
+            }
+
             $lineTotal = $unitPrice * $quantity;
+
+            if ($lineTotal > PHP_INT_MAX - $subtotal) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.quantity" => ['The order subtotal exceeds the maximum allowed amount.'],
+                ]);
+            }
+
             $subtotal += $lineTotal;
 
             $snapshots[] = [

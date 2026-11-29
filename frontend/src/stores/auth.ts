@@ -24,10 +24,32 @@ export const useAuthStore = defineStore('auth', () => {
     authOperationVersion++
     token.value = null
     user.value = null
+    initialized.value = true
     isVerifying.value = false
     sessionError.value = false
     fetchUserPromise = null
     clearStoredToken()
+  }
+
+  function syncFromStorage(newToken: string | null): void {
+    if (newToken === token.value) {
+      return
+    }
+
+    if (!newToken) {
+      clearAuth()
+      return
+    }
+
+    sessionVersion++
+    authOperationVersion++
+    token.value = newToken
+    user.value = null
+    initialized.value = false
+    isVerifying.value = false
+    sessionError.value = false
+    fetchUserPromise = null
+    void fetchUser()
   }
 
   function setAuth(newToken: string, newUser: User): void {
@@ -175,5 +197,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchUser,
     logout,
     clearAuth,
+    syncFromStorage,
   }
 })

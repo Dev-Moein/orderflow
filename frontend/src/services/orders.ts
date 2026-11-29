@@ -7,8 +7,14 @@ import type {
   OrderUpdateStatusPayload,
 } from '../types/order'
 
-export async function listOrders(query?: OrderListQuery): Promise<OrderListResponse> {
-  const { data } = await api.get<OrderListResponse>('/orders', { params: query })
+export async function listOrders(
+  query?: OrderListQuery,
+  options?: { signal?: AbortSignal },
+): Promise<OrderListResponse> {
+  const { data } = await api.get<OrderListResponse>('/orders', {
+    params: query,
+    signal: options?.signal,
+  })
   return data
 }
 
@@ -17,8 +23,13 @@ export async function createOrder(payload: OrderCreatePayload): Promise<OrderRes
   return data
 }
 
-export async function getOrder(id: number): Promise<OrderResponse> {
-  const { data } = await api.get<OrderResponse>(`/orders/${id}`)
+export async function getOrder(
+  id: number,
+  options?: { signal?: AbortSignal },
+): Promise<OrderResponse> {
+  const { data } = await api.get<OrderResponse>(`/orders/${id}`, {
+    signal: options?.signal,
+  })
   return data
 }
 

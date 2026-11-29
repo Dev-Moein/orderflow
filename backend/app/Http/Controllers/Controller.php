@@ -30,4 +30,9 @@ abstract class Controller
     {
         return $this->currentShop()->id;
     }
+
+    protected function escapeLike(string $value): string
+    {
+        return addcslashes($value, '\\%_');
+    }
 }

@@ -19,6 +19,11 @@ class ProductController extends Controller
         $shopId = $this->shopId();
         $this->authorize('viewAny', Product::class);
 
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer'],
+        ]);
+
         $query = $request->boolean('archived')
             ? Product::onlyTrashed()->where('shop_id', $shopId)
             : Product::where('shop_id', $shopId);
@@ -27,15 +32,16 @@ class ProductController extends Controller
             $query->where('is_active', $request->boolean('is_active'));
         }
 
-        $search = trim((string) $request->query('search', ''));
+        $search = trim((string) ($validated['search'] ?? ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('sku', 'like', "%{$search}%");
+            $escaped = $this->escapeLike($search);
+            $query->where(function ($q) use ($escaped): void {
+                $q->where('name', 'like', "%{$escaped}%")
+                    ->orWhere('sku', 'like', "%{$escaped}%");
             });
         }
 
-        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+        $perPage = min(max((int) ($validated['per_page'] ?? 15), 1), 100);
 
         $products = $query->orderByDesc('id')->paginate($perPage);
 

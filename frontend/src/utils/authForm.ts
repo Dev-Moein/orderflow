@@ -35,6 +35,7 @@ export interface ParsedApiErrors {
 export function extractApiErrors(
   error: unknown,
   t: (key: string) => string,
+  knownFields?: readonly string[],
 ): ParsedApiErrors {
   if (!axios.isAxiosError(error)) {
     return { general: t('errors.generic'), fields: {} }
@@ -45,25 +46,42 @@ export function extractApiErrors(
   }
 
   const status = error.response.status
+  const rawData: unknown = error.response.data
+  const data =
+    typeof rawData === 'object' && rawData !== null
+      ? (rawData as Partial<ApiValidationError>)
+      : undefined
+  const dataMessage = typeof data?.message === 'string' && data.message.trim() !== '' ? data.message : null
 
   if (status === 429) {
     return { general: t('errors.rateLimit'), fields: {} }
   }
 
-  if (status === 422) {
-    const data = error.response.data as ApiValidationError | undefined
-    const fields: Record<string, string> = {}
+  if (status === 401 || status === 403) {
+    return { general: dataMessage ?? t('errors.unauthorized'), fields: {} }
+  }
 
-    if (data?.errors) {
+  if (status === 422) {
+    const fields: Record<string, string> = {}
+    const unmappedMessages: string[] = []
+
+    if (data?.errors && typeof data.errors === 'object') {
       for (const [key, messages] of Object.entries(data.errors)) {
-        if (Array.isArray(messages) && messages.length > 0) {
+        if (Array.isArray(messages) && messages.length > 0 && typeof messages[0] === 'string') {
           fields[key] = messages[0]
+          if (knownFields && !knownFields.includes(key)) {
+            unmappedMessages.push(messages[0])
+          }
         }
       }
     }
 
-    const general =
-      Object.keys(fields).length === 0 && data?.message ? data.message : null
+    let general: string | null = null
+    if (unmappedMessages.length > 0) {
+      general = unmappedMessages[0]
+    } else if (Object.keys(fields).length === 0) {
+      general = dataMessage ?? t('errors.generic')
+    }
 
     return { general, fields }
   }

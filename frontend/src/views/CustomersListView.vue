@@ -75,10 +75,16 @@ function resolveCustomersError(error: unknown): string {
   return t('customers.errors.loadList')
 }
 
+let activeAbortController: AbortController | null = null
+
 async function fetchCustomers(page = currentPage.value): Promise<void> {
   if (!authStore.isAuthenticated) {
     return
   }
+
+  activeAbortController?.abort()
+  const controller = new AbortController()
+  activeAbortController = controller
 
   const requestId = ++activeRequestId
   const trimmedSearch = searchQuery.value.trim()
@@ -97,7 +103,7 @@ async function fetchCustomers(page = currentPage.value): Promise<void> {
   errorMessage.value = null
 
   try {
-    const response = await listCustomers(query)
+    const response = await listCustomers(query, { signal: controller.signal })
 
     if (requestId !== activeRequestId) {
       return
@@ -110,7 +116,7 @@ async function fetchCustomers(page = currentPage.value): Promise<void> {
     lastFetchedArchived = archivedFlag
     hasLoaded.value = true
   } catch (error) {
-    if (requestId !== activeRequestId) {
+    if (requestId !== activeRequestId || axios.isCancel(error)) {
       return
     }
 
@@ -215,6 +221,8 @@ watch(
 onBeforeUnmount(() => {
   clearSearchTimer()
   activeRequestId++
+  activeAbortController?.abort()
+  activeAbortController = null
 })
 </script>
 

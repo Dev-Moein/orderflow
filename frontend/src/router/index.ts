@@ -107,6 +107,11 @@ export const router = createRouter({
       component: () => import('../views/ProductEditView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('../views/NotFoundView.vue'),
+    },
   ],
 })
 

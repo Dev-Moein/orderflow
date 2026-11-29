@@ -290,4 +290,101 @@ class CustomerTest extends TestCase
 
         $this->assertNotSoftDeleted('customers', ['id' => $customer->id]);
     }
+
+    public function test_customer_index_validates_search_per_page_and_escapes_like_wildcards(): void
+    {
+        [, $shop, $token] = $this->createUserWithShop();
+
+        $special = Customer::factory()->create([
+            'shop_id' => $shop->id,
+            'name' => 'مشتری 100%_ویژه\\تست',
+            'phone' => '09120001111',
+        ]);
+
+        Customer::factory()->create([
+            'shop_id' => $shop->id,
+            'name' => 'مشتری عادی',
+            'phone' => '09120002222',
+        ]);
+
+        $this->withToken($token)
+            ->getJson('/api/customers?search[]=foo')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['search']);
+
+        $this->withToken($token)
+            ->getJson('/api/customers?search='.str_repeat('a', 256))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['search']);
+
+        $this->withToken($token)
+            ->getJson('/api/customers?per_page=abc')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['per_page']);
+
+        $this->withToken($token)
+            ->getJson('/api/customers?per_page=0')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 1);
+
+        $this->withToken($token)
+            ->getJson('/api/customers?per_page=500')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 100);
+
+        foreach (['%', '_', '\\'] as $wildcard) {
+            $this->withToken($token)
+                ->getJson('/api/customers?search='.urlencode($wildcard))
+                ->assertStatus(200)
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $special->id);
+        }
+    }
+
+    public function test_shopless_user_is_rejected_with_403_across_customer_endpoints(): void
+    {
+        [, $shop] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+
+        $shoplessUser = User::factory()->create();
+        $token = $shoplessUser->createToken('test')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/customers')->assertStatus(403);
+        $this->withToken($token)->postJson('/api/customers', [
+            'name' => 'Unauthorized',
+            'phone' => '09120000000',
+        ])->assertStatus(403);
+        $this->withToken($token)->getJson("/api/customers/{$customer->id}")->assertStatus(403);
+        $this->withToken($token)->putJson("/api/customers/{$customer->id}", [
+            'name' => 'Updated',
+            'phone' => '09120000001',
+        ])->assertStatus(403);
+        $this->withToken($token)->deleteJson("/api/customers/{$customer->id}")->assertStatus(403);
+        $this->withToken($token)->postJson("/api/customers/{$customer->id}/restore")->assertStatus(403);
+
+        $this->assertSame(1, Customer::count());
+    }
+
+    public function test_customer_update_validation_and_deleting_already_archived_customer(): void
+    {
+        [, $shop, $token] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+
+        $this->withToken($token)
+            ->putJson("/api/customers/{$customer->id}", [
+                'name' => '',
+                'phone' => str_repeat('9', 31),
+                'email' => 'bad-email',
+                'address' => str_repeat('a', 1001),
+                'notes' => str_repeat('n', 2001),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name', 'phone', 'email', 'address', 'notes']);
+
+        $customer->delete();
+
+        $this->withToken($token)
+            ->deleteJson("/api/customers/{$customer->id}")
+            ->assertStatus(404);
+    }
 }

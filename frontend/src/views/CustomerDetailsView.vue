@@ -8,6 +8,7 @@ import { archiveCustomer, getCustomer, restoreCustomer } from '../services/custo
 import { useAuthStore } from '../stores/auth'
 import type { Customer } from '../types/customer'
 import { extractApiErrors } from '../utils/authForm'
+import { handleDialogTabKey } from '../utils/focusTrap'
 import { formatDateTime, formatInteger } from '../utils/formatters'
 
 const { t } = useI18n()
@@ -27,6 +28,7 @@ const pendingAction = ref<'archive' | 'restore' | null>(null)
 const isMutating = ref(false)
 const mutationError = ref<string | null>(null)
 const dialogCancelRef = ref<HTMLButtonElement | null>(null)
+const dialogPanelRef = ref<HTMLElement | null>(null)
 let previouslyFocusedElement: HTMLElement | null = null
 
 let activeRequestId = 0
@@ -117,9 +119,16 @@ function handleBackdropClick(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && pendingAction.value !== null && !isMutating.value) {
-    closeLifecycleDialog()
+  if (pendingAction.value === null) {
+    return
   }
+
+  if (event.key === 'Escape' && !isMutating.value) {
+    closeLifecycleDialog()
+    return
+  }
+
+  handleDialogTabKey(event, dialogPanelRef.value)
 }
 
 async function refreshCustomerSilently(targetId: number): Promise<void> {
@@ -153,7 +162,7 @@ async function confirmLifecycleAction(): Promise<void> {
     if (action === 'archive') {
       await archiveCustomer(targetId)
 
-      activeRequestId++
+      const refreshRequestId = ++activeRequestId
       if (parsedCustomerId.value !== targetId) {
         return
       }
@@ -166,7 +175,7 @@ async function confirmLifecycleAction(): Promise<void> {
       try {
         const refreshed = await getCustomer(targetId)
 
-        if (parsedCustomerId.value !== targetId) {
+        if (refreshRequestId !== activeRequestId || parsedCustomerId.value !== targetId) {
           return
         }
 
@@ -209,7 +218,9 @@ async function confirmLifecycleAction(): Promise<void> {
       return
     }
 
-    customer.value = response.customer
+    if (response?.customer) {
+      customer.value = response.customer
+    }
     successMessage.value = t('customers.detail.restoredSuccess')
 
     resetLifecycleDialog()
@@ -261,14 +272,22 @@ async function confirmLifecycleAction(): Promise<void> {
         ? t('customers.errors.archiveFailed')
         : t('customers.errors.restoreFailed')
   } finally {
-    isMutating.value = false
+    if (parsedCustomerId.value === targetId) {
+      isMutating.value = false
+    }
   }
 }
+
+let activeAbortController: AbortController | null = null
 
 async function loadCustomer(): Promise<void> {
   if (!authStore.isAuthenticated) {
     return
   }
+
+  activeAbortController?.abort()
+  const controller = new AbortController()
+  activeAbortController = controller
 
   const customerId = parsedCustomerId.value
   const requestId = ++activeRequestId
@@ -276,6 +295,7 @@ async function loadCustomer(): Promise<void> {
   customer.value = null
   isNotFound.value = false
   errorMessage.value = null
+  isMutating.value = false
   resetLifecycleDialog()
 
   if (customerId === null) {
@@ -288,7 +308,7 @@ async function loadCustomer(): Promise<void> {
   isLoading.value = true
 
   try {
-    const response = await getCustomer(customerId)
+    const response = await getCustomer(customerId, { signal: controller.signal })
 
     if (requestId !== activeRequestId) {
       return
@@ -303,7 +323,7 @@ async function loadCustomer(): Promise<void> {
     customer.value = response.customer
     hasLoaded.value = true
   } catch (error) {
-    if (requestId !== activeRequestId) {
+    if (requestId !== activeRequestId || axios.isCancel(error)) {
       return
     }
 
@@ -364,6 +384,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
   activeRequestId++
+  activeAbortController?.abort()
+  activeAbortController = null
 })
 </script>
 
@@ -638,6 +660,7 @@ onBeforeUnmount(() => {
       @click.self="handleBackdropClick"
     >
       <div
+        ref="dialogPanelRef"
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-lifecycle-dialog-title"

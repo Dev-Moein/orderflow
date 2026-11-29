@@ -68,6 +68,18 @@ async function handleLogout(): Promise<void> {
         </button>
       </div>
 
+      <div
+        v-if="authStore.user?.shop?.name || authStore.user?.name"
+        class="md:hidden flex items-center justify-between gap-2 px-5 py-2 border-b border-charcoal-800 bg-charcoal-900/50 text-xs text-charcoal-300"
+      >
+        <span v-if="authStore.user?.shop?.name" class="font-medium text-white truncate">
+          {{ authStore.user.shop.name }}
+        </span>
+        <span v-if="authStore.user?.name" class="text-charcoal-400 truncate">
+          {{ authStore.user.name }}
+        </span>
+      </div>
+
       <nav class="p-3 space-y-1" :aria-label="t('dashboard.mainNavigation')">
         <RouterLink
           :to="{ name: 'dashboard' }"

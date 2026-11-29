@@ -10,7 +10,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
-    DB::connection()->getPdo();
+    try {
+        DB::connection()->getPdo();
+    } catch (\Throwable) {
+        return response()->json([
+            'status' => 'error',
+            'app' => config('app.name'),
+        ], 503);
+    }
 
     return response()->json([
         'status' => 'ok',
@@ -25,13 +32,13 @@ Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:login');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/user', [AuthController::class, 'user']);
     });
 });
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
     Route::get('/shop', [ShopController::class, 'show']);

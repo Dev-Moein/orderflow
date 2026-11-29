@@ -573,4 +573,217 @@ class OrderTest extends TestCase
         $dup->total = 10000;
         $dup->save();
     }
+
+    public function test_order_index_validates_search_per_page_and_escapes_like_wildcards(): void
+    {
+        [, $shop, $token] = $this->createUserWithShop();
+
+        $specialCustomer = Customer::factory()->create([
+            'shop_id' => $shop->id,
+            'name' => 'مشتری %_\\تست',
+        ]);
+        $normalCustomer = Customer::factory()->create([
+            'shop_id' => $shop->id,
+            'name' => 'مشتری عادی',
+        ]);
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'price' => 10000, 'is_active' => true]);
+
+        $specialOrderId = $this->withToken($token)
+            ->postJson('/api/orders', [
+                'customer_id' => $specialCustomer->id,
+                'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            ])
+            ->assertStatus(201)
+            ->json('order.id');
+
+        $this->withToken($token)
+            ->postJson('/api/orders', [
+                'customer_id' => $normalCustomer->id,
+                'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            ])
+            ->assertStatus(201);
+
+        $this->withToken($token)
+            ->getJson('/api/orders?search[]=foo')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['search']);
+
+        $this->withToken($token)
+            ->getJson('/api/orders?search='.str_repeat('a', 256))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['search']);
+
+        $this->withToken($token)
+            ->getJson('/api/orders?per_page=abc')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['per_page']);
+
+        $this->withToken($token)
+            ->getJson('/api/orders?per_page=0')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 1);
+
+        $this->withToken($token)
+            ->getJson('/api/orders?per_page=500')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 100);
+
+        foreach (['%', '_', '\\'] as $wildcard) {
+            $this->withToken($token)
+                ->getJson('/api/orders?search='.urlencode($wildcard))
+                ->assertStatus(200)
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $specialOrderId);
+        }
+    }
+
+    public function test_order_creation_rejects_more_than_200_items(): void
+    {
+        [, $shop, $token] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+
+        $items = [];
+        for ($i = 1; $i <= 201; $i++) {
+            $items[] = ['product_id' => $i, 'quantity' => 1];
+        }
+
+        $this->withToken($token)
+            ->postJson('/api/orders', [
+                'customer_id' => $customer->id,
+                'items' => $items,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['items']);
+    }
+
+    public function test_create_order_service_protects_against_multiplication_and_subtotal_overflow(): void
+    {
+        [$user, $shop, $token] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+
+        $maxPriceProduct = Product::factory()->create([
+            'shop_id' => $shop->id,
+            'price' => PHP_INT_MAX,
+            'is_active' => true,
+        ]);
+
+        // Multiplication overflow via HTTP when product price is PHP_INT_MAX and quantity is 2
+        $this->withToken($token)
+            ->postJson('/api/orders', [
+                'customer_id' => $customer->id,
+                'items' => [
+                    ['product_id' => $maxPriceProduct->id, 'quantity' => 2],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['items.0.quantity']);
+
+        $this->assertSame(0, Order::where('shop_id', $shop->id)->count());
+
+        // Subtotal addition overflow via CreateOrderService
+        $secondProduct = Product::factory()->create([
+            'shop_id' => $shop->id,
+            'price' => 100,
+            'is_active' => true,
+        ]);
+
+        /** @var \App\Services\CreateOrderService $service */
+        $service = app(\App\Services\CreateOrderService::class);
+
+        try {
+            $service->execute($shop, $user, [
+                'customer_id' => $customer->id,
+                'items' => [
+                    ['product_id' => $maxPriceProduct->id, 'quantity' => 1, 'unit_price' => PHP_INT_MAX - 10],
+                    ['product_id' => $secondProduct->id, 'quantity' => 1, 'unit_price' => 11],
+                ],
+            ]);
+            $this->fail('Expected ValidationException for subtotal overflow was not thrown.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('items.1.quantity', $e->errors());
+        }
+
+        $this->assertSame(0, Order::where('shop_id', $shop->id)->count());
+    }
+
+    public function test_shopless_user_is_rejected_with_403_across_order_endpoints(): void
+    {
+        [, $shop] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'price' => 10000, 'is_active' => true]);
+        $order = new Order();
+        $order->shop_id = $shop->id;
+        $order->customer_id = $customer->id;
+        $order->order_number = 'ORD-000001';
+        $order->status = OrderStatus::Pending;
+        $order->subtotal = 10000;
+        $order->discount = 0;
+        $order->total = 10000;
+        $order->save();
+
+        $shoplessUser = User::factory()->create();
+        $token = $shoplessUser->createToken('test')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/orders')->assertStatus(403);
+        $this->withToken($token)->postJson('/api/orders', [
+            'customer_id' => $customer->id,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ])->assertStatus(403);
+        $this->withToken($token)->getJson("/api/orders/{$order->id}")->assertStatus(403);
+    }
+
+    public function test_order_additional_validation_edge_cases_and_missing_order(): void
+    {
+        [, $shop, $token] = $this->createUserWithShop();
+        $customer = Customer::factory()->create(['shop_id' => $shop->id]);
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'price' => 10000, 'is_active' => true]);
+
+        // Empty items array
+        $this->withToken($token)
+            ->postJson('/api/orders', [
+                'customer_id' => $customer->id,
+                'items' => [],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['items']);
+
+        // new_customer validation & order notes max:2000
+        $this->withToken($token)
+            ->postJson('/api/orders', [
+                'new_customer' => [
+                    'name' => '',
+                    'phone' => '',
+                    'email' => 'not-an-email',
+                    'address' => str_repeat('a', 1001),
+                    'notes' => str_repeat('n', 2001),
+                ],
+                'notes' => str_repeat('o', 2001),
+                'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'new_customer.name',
+                'new_customer.phone',
+                'new_customer.email',
+                'new_customer.address',
+                'new_customer.notes',
+                'notes',
+            ]);
+
+        // Zero unit_price override is allowed (free item)
+        $this->withToken($token)
+            ->postJson('/api/orders', [
+                'customer_id' => $customer->id,
+                'items' => [['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 0]],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('order.subtotal', 0)
+            ->assertJsonPath('order.total', 0)
+            ->assertJsonPath('order.items.0.line_total', 0);
+
+        // Missing order ID returns 404
+        $this->withToken($token)
+            ->getJson('/api/orders/999999')
+            ->assertStatus(404);
+    }
 }

@@ -89,17 +89,23 @@ function resolveDashboardError(error: unknown): string {
   return t('dashboard.analytics.loadError')
 }
 
+let activeAbortController: AbortController | null = null
+
 async function fetchDashboard(): Promise<void> {
   if (!authStore.isAuthenticated) {
     return
   }
+
+  activeAbortController?.abort()
+  const controller = new AbortController()
+  activeAbortController = controller
 
   const requestId = ++activeRequestId
   isLoading.value = true
   errorMessage.value = null
 
   try {
-    const response = await getDashboard()
+    const response = await getDashboard({ signal: controller.signal })
 
     if (requestId !== activeRequestId) {
       return
@@ -108,7 +114,7 @@ async function fetchDashboard(): Promise<void> {
     dashboardData.value = response
     hasLoaded.value = true
   } catch (error) {
-    if (requestId !== activeRequestId) {
+    if (requestId !== activeRequestId || axios.isCancel(error)) {
       return
     }
 
@@ -137,6 +143,8 @@ watch(
 
 onBeforeUnmount(() => {
   activeRequestId++
+  activeAbortController?.abort()
+  activeAbortController = null
 })
 </script>
 
@@ -306,7 +314,7 @@ onBeforeUnmount(() => {
               {{ t('dashboard.analytics.salesChartEmpty') }}
             </p>
 
-            <div class="overflow-x-auto pb-1">
+            <div class="overflow-x-auto pb-1" aria-hidden="true">
               <div
                 dir="ltr"
                 class="min-w-[520px] flex items-end gap-1.5 h-48 pt-4 border-b border-charcoal-800"
@@ -336,6 +344,18 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+
+            <ul class="sr-only">
+              <li v-for="point in chartPoints" :key="`sr-${point.date}`">
+                {{
+                  t('dashboard.analytics.chartTooltip', {
+                    date: formatJalaliDateString(point.date),
+                    sales: formatToman(point.sales, t('orders.currency')),
+                    count: formatInteger(point.orders_count),
+                  })
+                }}
+              </li>
+            </ul>
           </section>
 
           <!-- Order Status Breakdown -->

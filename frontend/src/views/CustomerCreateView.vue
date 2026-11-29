@@ -5,19 +5,17 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { createCustomer } from '../services/customers'
-import type { CustomerPayload } from '../types/customer'
-import { extractApiErrors, isValidEmail } from '../utils/authForm'
-
-const MAX_NAME_LENGTH = 255
-const MAX_PHONE_LENGTH = 30
-const MAX_EMAIL_LENGTH = 255
-const MAX_ADDRESS_LENGTH = 1000
-const MAX_NOTES_LENGTH = 2000
+import { extractApiErrors } from '../utils/authForm'
+import {
+  buildCustomerPayload,
+  validateCustomerForm,
+  type CustomerFormState,
+} from '../utils/customerForm'
 
 const { t } = useI18n()
 const router = useRouter()
 
-const form = reactive({
+const form = reactive<CustomerFormState>({
   name: '',
   phone: '',
   email: '',
@@ -42,56 +40,9 @@ function clearFieldError(field: string): void {
 
 function validateForm(): boolean {
   clearErrors()
-
-  const trimmedName = form.name.trim()
-  const trimmedPhone = form.phone.trim()
-  const trimmedEmail = form.email.trim()
-  const trimmedAddress = form.address.trim()
-  const trimmedNotes = form.notes.trim()
-
-  if (!trimmedName) {
-    fieldErrors.name = t('validation.required')
-  } else if (trimmedName.length > MAX_NAME_LENGTH) {
-    fieldErrors.name = t('customers.validation.nameMax')
-  }
-
-  if (!trimmedPhone) {
-    fieldErrors.phone = t('validation.required')
-  } else if (trimmedPhone.length > MAX_PHONE_LENGTH) {
-    fieldErrors.phone = t('customers.validation.phoneMax')
-  }
-
-  if (trimmedEmail) {
-    if (trimmedEmail.length > MAX_EMAIL_LENGTH) {
-      fieldErrors.email = t('customers.validation.emailMax')
-    } else if (!isValidEmail(trimmedEmail)) {
-      fieldErrors.email = t('validation.email')
-    }
-  }
-
-  if (trimmedAddress.length > MAX_ADDRESS_LENGTH) {
-    fieldErrors.address = t('customers.validation.addressMax')
-  }
-
-  if (trimmedNotes.length > MAX_NOTES_LENGTH) {
-    fieldErrors.notes = t('customers.validation.notesMax')
-  }
-
+  const errors = validateCustomerForm(form, t)
+  Object.assign(fieldErrors, errors)
   return Object.keys(fieldErrors).length === 0
-}
-
-function buildPayload(): CustomerPayload {
-  const trimmedEmail = form.email.trim()
-  const trimmedAddress = form.address.trim()
-  const trimmedNotes = form.notes.trim()
-
-  return {
-    name: form.name.trim(),
-    phone: form.phone.trim(),
-    email: trimmedEmail !== '' ? trimmedEmail.toLowerCase() : null,
-    address: trimmedAddress !== '' ? trimmedAddress : null,
-    notes: trimmedNotes !== '' ? trimmedNotes : null,
-  }
 }
 
 async function handleSubmit(): Promise<void> {
@@ -103,13 +54,13 @@ async function handleSubmit(): Promise<void> {
   clearErrors()
 
   try {
-    const response = await createCustomer(buildPayload())
+    const response = await createCustomer(buildCustomerPayload(form))
 
     await router.replace({
       name: 'customers',
       query: {
         created: '1',
-        name: response.customer.name,
+        ...(response?.customer?.name ? { name: response.customer.name } : {}),
       },
     })
   } catch (error) {
@@ -126,7 +77,7 @@ async function handleSubmit(): Promise<void> {
       }
 
       if (status === 422 || status === 429 || !error.response) {
-        const parsed = extractApiErrors(error, t)
+        const parsed = extractApiErrors(error, t, ['name', 'phone', 'email', 'address', 'notes'])
         generalError.value = parsed.general
         Object.assign(fieldErrors, parsed.fields)
         return

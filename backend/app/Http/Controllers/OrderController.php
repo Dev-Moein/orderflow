@@ -37,12 +37,13 @@ class OrderController extends Controller
 
         $search = trim((string) ($validated['search'] ?? ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search, $shopId): void {
-                $q->where('order_number', 'like', "%{$search}%")
-                    ->orWhereHas('customer', function ($customerQuery) use ($search, $shopId): void {
+            $escaped = $this->escapeLike($search);
+            $query->where(function ($q) use ($escaped, $shopId): void {
+                $q->where('order_number', 'like', "%{$escaped}%")
+                    ->orWhereHas('customer', function ($customerQuery) use ($escaped, $shopId): void {
                         $customerQuery->withTrashed()
                             ->where('shop_id', $shopId)
-                            ->where('name', 'like', "%{$search}%");
+                            ->where('name', 'like', "%{$escaped}%");
                     });
             });
         }

@@ -17,19 +17,25 @@ class CustomerController extends Controller
         $shopId = $this->shopId();
         $this->authorize('viewAny', Customer::class);
 
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer'],
+        ]);
+
         $query = $request->boolean('archived')
             ? Customer::onlyTrashed()->where('shop_id', $shopId)
             : Customer::where('shop_id', $shopId);
 
-        $search = trim((string) $request->query('search', ''));
+        $search = trim((string) ($validated['search'] ?? ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%");
+            $escaped = $this->escapeLike($search);
+            $query->where(function ($q) use ($escaped): void {
+                $q->where('name', 'like', "%{$escaped}%")
+                    ->orWhere('phone', 'like', "%{$escaped}%");
             });
         }
 
-        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+        $perPage = min(max((int) ($validated['per_page'] ?? 15), 1), 100);
 
         $customers = $query->orderByDesc('id')->paginate($perPage);
 

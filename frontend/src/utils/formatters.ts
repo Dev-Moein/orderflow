@@ -75,6 +75,12 @@ export function formatDateTime(
 
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹']
 
+export function normalizeDigits(input: string): string {
+  return input
+    .replace(/[۰-۹]/g, (char) => String(char.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (char) => String(char.charCodeAt(0) - 0x0660))
+}
+
 function toPersianDigits(input: string): string {
   return input.replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)] ?? digit)
 }

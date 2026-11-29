@@ -5,20 +5,21 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { createProduct } from '../services/products'
-import type { ProductPayload } from '../types/product'
 import { extractApiErrors } from '../utils/authForm'
 import { formatToman } from '../utils/formatters'
-
-const MAX_NAME_LENGTH = 255
-const MAX_SKU_LENGTH = 100
-const MIN_PRICE = 1
-const MAX_PRICE = 10000000000
-const MAX_DESCRIPTION_LENGTH = 2000
+import {
+  MAX_PRODUCT_PRICE,
+  MIN_PRODUCT_PRICE,
+  buildProductPayload,
+  parseStrictPositiveInt,
+  validateProductForm,
+  type ProductFormState,
+} from '../utils/productForm'
 
 const { t } = useI18n()
 const router = useRouter()
 
-const form = reactive({
+const form = reactive<ProductFormState>({
   name: '',
   sku: '',
   price: '',
@@ -30,21 +31,14 @@ const fieldErrors = reactive<Record<string, string>>({})
 const generalError = ref<string | null>(null)
 const isSubmitting = ref(false)
 
-function parseStrictPositiveInt(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (trimmed === '') {
-    return null
-  }
-  if (!/^\d+$/.test(trimmed)) {
-    return Number.NaN
-  }
-  const parsed = Number(trimmed)
-  return Number.isSafeInteger(parsed) ? parsed : Number.NaN
-}
-
 const previewPrice = computed(() => {
   const parsed = parseStrictPositiveInt(form.price)
-  if (parsed === null || Number.isNaN(parsed) || parsed < MIN_PRICE || parsed > MAX_PRICE) {
+  if (
+    parsed === null ||
+    Number.isNaN(parsed) ||
+    parsed < MIN_PRODUCT_PRICE ||
+    parsed > MAX_PRODUCT_PRICE
+  ) {
     return null
   }
   return formatToman(parsed, t('orders.currency'))
@@ -63,51 +57,9 @@ function clearFieldError(field: string): void {
 
 function validateForm(): boolean {
   clearErrors()
-
-  const trimmedName = form.name.trim()
-  const trimmedSku = form.sku.trim()
-  const trimmedDescription = form.description.trim()
-  const parsedPrice = parseStrictPositiveInt(form.price)
-
-  if (!trimmedName) {
-    fieldErrors.name = t('validation.required')
-  } else if (trimmedName.length > MAX_NAME_LENGTH) {
-    fieldErrors.name = t('products.validation.nameMax')
-  }
-
-  if (trimmedSku.length > MAX_SKU_LENGTH) {
-    fieldErrors.sku = t('products.validation.skuMax')
-  }
-
-  if (parsedPrice === null) {
-    fieldErrors.price = t('validation.required')
-  } else if (Number.isNaN(parsedPrice)) {
-    fieldErrors.price = t('products.validation.priceInteger')
-  } else if (parsedPrice < MIN_PRICE) {
-    fieldErrors.price = t('products.validation.priceMin')
-  } else if (parsedPrice > MAX_PRICE) {
-    fieldErrors.price = t('products.validation.priceMax')
-  }
-
-  if (trimmedDescription.length > MAX_DESCRIPTION_LENGTH) {
-    fieldErrors.description = t('products.validation.descriptionMax')
-  }
-
+  const errors = validateProductForm(form, t)
+  Object.assign(fieldErrors, errors)
   return Object.keys(fieldErrors).length === 0
-}
-
-function buildPayload(): ProductPayload {
-  const trimmedSku = form.sku.trim()
-  const trimmedDescription = form.description.trim()
-  const parsedPrice = Number(form.price.trim())
-
-  return {
-    name: form.name.trim(),
-    sku: trimmedSku !== '' ? trimmedSku : null,
-    price: parsedPrice,
-    description: trimmedDescription !== '' ? trimmedDescription : null,
-    is_active: form.is_active,
-  }
 }
 
 async function handleSubmit(): Promise<void> {
@@ -119,13 +71,13 @@ async function handleSubmit(): Promise<void> {
   clearErrors()
 
   try {
-    const response = await createProduct(buildPayload())
+    const response = await createProduct(buildProductPayload(form))
 
     await router.replace({
       name: 'products',
       query: {
         created: '1',
-        name: response.product.name,
+        ...(response?.product?.name ? { name: response.product.name } : {}),
       },
     })
   } catch (error) {
@@ -142,7 +94,13 @@ async function handleSubmit(): Promise<void> {
       }
 
       if (status === 422 || status === 429 || !error.response) {
-        const parsed = extractApiErrors(error, t)
+        const parsed = extractApiErrors(error, t, [
+          'name',
+          'sku',
+          'price',
+          'description',
+          'is_active',
+        ])
         generalError.value = parsed.general
         Object.assign(fieldErrors, parsed.fields)
         return

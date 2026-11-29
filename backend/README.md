@@ -56,3 +56,11 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Production Scheduler & Token Pruning
+
+Sanctum tokens expire after `SANCTUM_EXPIRATION` minutes (default `10080` minutes / 7 days). To ensure the scheduled `sanctum:prune-expired --hours=24` command runs daily to prune expired tokens from `personal_access_tokens`, production must configure the system cron to invoke Laravel's scheduler every minute:
+
+```cron
+* * * * * cd /path/to/backend && php artisan schedule:run >> /dev/null 2>&1
+```

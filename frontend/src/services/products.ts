@@ -19,27 +19,36 @@ export type ProductLookupResponse = ProductListResponse
 
 export async function searchActiveProducts(
   query?: ProductLookupQuery,
+  options?: { signal?: AbortSignal },
 ): Promise<ProductLookupResponse> {
   const { data } = await api.get<ProductLookupResponse>('/products', {
     params: {
       ...query,
       is_active: 1,
     },
+    signal: options?.signal,
   })
   return data
 }
 
 export async function listProducts(
   query?: ProductListQuery,
+  options?: { signal?: AbortSignal },
 ): Promise<ProductListResponse> {
   const { data } = await api.get<ProductListResponse>('/products', {
     params: query,
+    signal: options?.signal,
   })
   return data
 }
 
-export async function getProduct(id: number): Promise<ProductResponse> {
-  const { data } = await api.get<ProductResponse>(`/products/${id}`)
+export async function getProduct(
+  id: number,
+  options?: { signal?: AbortSignal },
+): Promise<ProductResponse> {
+  const { data } = await api.get<ProductResponse>(`/products/${id}`, {
+    signal: options?.signal,
+  })
   return data
 }
 

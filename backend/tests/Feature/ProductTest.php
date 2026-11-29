@@ -489,4 +489,144 @@ class ProductTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $archivedBag->id);
     }
+
+    public function test_product_index_validates_search_per_page_and_escapes_like_wildcards(): void
+    {
+        [, $shop, $token] = $this->createUserWithShop();
+
+        $special = Product::factory()->create([
+            'shop_id' => $shop->id,
+            'name' => 'پک 50%_ویژه\\1',
+            'sku' => 'SPEC-1',
+        ]);
+
+        Product::factory()->create([
+            'shop_id' => $shop->id,
+            'name' => 'پک معمولی',
+            'sku' => 'NORM-1',
+        ]);
+
+        $this->withToken($token)
+            ->getJson('/api/products?search[]=foo')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['search']);
+
+        $this->withToken($token)
+            ->getJson('/api/products?search='.str_repeat('a', 256))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['search']);
+
+        $this->withToken($token)
+            ->getJson('/api/products?per_page=abc')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['per_page']);
+
+        $this->withToken($token)
+            ->getJson('/api/products?per_page=0')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 1);
+
+        $this->withToken($token)
+            ->getJson('/api/products?per_page=500')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 100);
+
+        foreach (['%', '_', '\\'] as $wildcard) {
+            $this->withToken($token)
+                ->getJson('/api/products?search='.urlencode($wildcard))
+                ->assertStatus(200)
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $special->id);
+        }
+    }
+
+    public function test_cross_tenant_product_update_with_own_duplicate_sku_returns_404_not_422(): void
+    {
+        [, $shopA, $tokenA] = $this->createUserWithShop();
+        [, $shopB] = $this->createUserWithShop();
+
+        Product::factory()->create([
+            'shop_id' => $shopA->id,
+            'sku' => 'SHOP-A-SKU',
+        ]);
+
+        $productB = Product::factory()->create([
+            'shop_id' => $shopB->id,
+            'sku' => 'SHOP-B-SKU',
+        ]);
+
+        $this->withToken($tokenA)
+            ->putJson("/api/products/{$productB->id}", [
+                'name' => 'Hijack Attempt',
+                'sku' => 'SHOP-A-SKU',
+                'price' => 50000,
+            ])
+            ->assertStatus(404);
+    }
+
+    public function test_shopless_user_is_rejected_with_403_across_product_endpoints(): void
+    {
+        [, $shop] = $this->createUserWithShop();
+        $product = Product::factory()->create(['shop_id' => $shop->id]);
+
+        $shoplessUser = User::factory()->create();
+        $token = $shoplessUser->createToken('test')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/products')->assertStatus(403);
+        $this->withToken($token)->postJson('/api/products', [
+            'name' => 'Unauthorized',
+            'price' => 10000,
+        ])->assertStatus(403);
+        $this->withToken($token)->getJson("/api/products/{$product->id}")->assertStatus(403);
+        $this->withToken($token)->putJson("/api/products/{$product->id}", [
+            'name' => 'Updated',
+            'price' => 20000,
+        ])->assertStatus(403);
+        $this->withToken($token)->deleteJson("/api/products/{$product->id}")->assertStatus(403);
+        $this->withToken($token)->postJson("/api/products/{$product->id}/restore")->assertStatus(403);
+
+        $this->assertSame(1, Product::count());
+    }
+
+    public function test_inactive_product_creation_archived_product_show_and_update_validation(): void
+    {
+        [, , $token] = $this->createUserWithShop();
+
+        $created = $this->withToken($token)
+            ->postJson('/api/products', [
+                'name' => 'محصول غیرفعال',
+                'price' => 25000,
+                'is_active' => false,
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('product.is_active', false);
+
+        $productId = $created->json('product.id');
+
+        $this->withToken($token)
+            ->putJson("/api/products/{$productId}", [
+                'name' => 'محصول',
+                'price' => 0,
+                'description' => str_repeat('d', 2001),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['price', 'description']);
+
+        $this->withToken($token)
+            ->putJson("/api/products/{$productId}", [
+                'name' => 'محصول',
+                'price' => 12.5,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['price']);
+
+        $this->withToken($token)
+            ->deleteJson("/api/products/{$productId}")
+            ->assertStatus(200);
+
+        $this->withToken($token)
+            ->getJson("/api/products/{$productId}")
+            ->assertStatus(200)
+            ->assertJsonPath('product.id', $productId);
+    }
 }

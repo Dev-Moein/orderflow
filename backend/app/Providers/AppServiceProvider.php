@@ -40,10 +40,23 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by((string) $request->ip());
         });
 
-        RateLimiter::for('login', function (Request $request): Limit {
-            $email = mb_strtolower(trim((string) $request->input('email', '')));
+        RateLimiter::for('login', function (Request $request): array {
+            $rawEmail = $request->input('email');
+            $email = is_string($rawEmail) ? mb_strtolower(trim($rawEmail)) : '';
+            $ip = (string) $request->ip();
 
-            return Limit::perMinute(5)->by($email.'|'.$request->ip());
+            return [
+                Limit::perMinute(5)->by($email.'|'.$ip),
+                Limit::perMinute(20)->by('login-ip:'.$ip),
+            ];
+        });
+
+        RateLimiter::for('api', function (Request $request): Limit {
+            $userId = $request->user()?->id;
+
+            return Limit::perMinute(120)->by(
+                $userId !== null ? 'user:'.$userId : 'ip:'.$request->ip()
+            );
         });
     }
 }

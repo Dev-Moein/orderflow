@@ -87,7 +87,13 @@ async function handleSubmit(): Promise<void> {
     const target = getSafeRedirectPath(route.query.redirect) ?? '/dashboard'
     await router.replace(target)
   } catch (error) {
-    const parsed = extractApiErrors(error, t)
+    const parsed = extractApiErrors(error, t, [
+      'name',
+      'email',
+      'shop_name',
+      'password',
+      'password_confirmation',
+    ])
     generalError.value = parsed.general
     Object.assign(fieldErrors, parsed.fields)
   } finally {

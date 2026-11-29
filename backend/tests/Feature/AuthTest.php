@@ -261,4 +261,106 @@ class AuthTest extends TestCase
             'password_confirmation' => 'Secret1234!',
         ])->assertStatus(429);
     }
+
+    public function test_login_rejects_array_email_with_validation_error(): void
+    {
+        $this->postJson('/api/auth/login', [
+            'email' => ['user@example.com'],
+            'password' => 'Secret1234!',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_login_enforces_ip_fallback_rate_limit_across_distinct_emails(): void
+    {
+        for ($i = 1; $i <= 20; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '10.10.10.20'])
+                ->postJson('/api/auth/login', [
+                    'email' => "spray{$i}@example.com",
+                    'password' => 'wrong-password',
+                ])->assertStatus(422);
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.10.10.20'])
+            ->postJson('/api/auth/login', [
+                'email' => 'spray21@example.com',
+                'password' => 'wrong-password',
+            ])->assertStatus(429);
+    }
+
+    public function test_authenticated_api_routes_enforce_rate_limit(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('api-throttle-test')->plainTextToken;
+
+        $firstResponse = $this->withToken($token)
+            ->getJson('/api/auth/user')
+            ->assertStatus(200);
+
+        $firstResponse->assertHeader('X-RateLimit-Limit', '120');
+
+        for ($i = 1; $i < 120; $i++) {
+            $this->withToken($token)
+                ->getJson('/api/auth/user')
+                ->assertStatus(200);
+        }
+
+        $this->withToken($token)
+            ->getJson('/api/auth/user')
+            ->assertStatus(429);
+    }
+
+    public function test_sanctum_token_expires_after_configured_minutes(): void
+    {
+        $this->assertSame(10080, config('sanctum.expiration'));
+
+        $user = User::factory()->create();
+        $tokenResult = $user->createToken('expiring-token');
+
+        DB::table('personal_access_tokens')
+            ->where('id', $tokenResult->accessToken->id)
+            ->update(['created_at' => now()->subMinutes(10079)]);
+
+        $this->withToken($tokenResult->plainTextToken)
+            ->getJson('/api/auth/user')
+            ->assertStatus(200);
+
+        DB::table('personal_access_tokens')
+            ->where('id', $tokenResult->accessToken->id)
+            ->update(['created_at' => now()->subMinutes(10081)]);
+
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($tokenResult->plainTextToken)
+            ->getJson('/api/auth/user')
+            ->assertStatus(401);
+    }
+
+    public function test_register_and_login_reject_passwords_exceeding_72_bytes(): void
+    {
+        $tooLongAscii = str_repeat('a', 73);
+        // 40 Persian characters = 80 UTF-8 bytes (> 72 bytes, even though < 72 chars)
+        $tooLongMultibyte = str_repeat('ا', 40);
+
+        foreach ([$tooLongAscii, $tooLongMultibyte] as $oversizedPassword) {
+            $this->withServerVariables(['REMOTE_ADDR' => '10.10.10.30'])
+                ->postJson('/api/auth/register', [
+                    'name' => 'Oversized Password User',
+                    'email' => 'oversized_'.md5($oversizedPassword).'@example.com',
+                    'password' => $oversizedPassword,
+                    'password_confirmation' => $oversizedPassword,
+                ])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors(['password']);
+
+            $this->withServerVariables(['REMOTE_ADDR' => '10.10.10.31'])
+                ->postJson('/api/auth/login', [
+                    'email' => 'user@example.com',
+                    'password' => $oversizedPassword,
+                ])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors(['password']);
+        }
+    }
 }

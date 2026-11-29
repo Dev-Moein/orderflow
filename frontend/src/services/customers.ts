@@ -16,24 +16,33 @@ export type CustomerLookupResponse = CustomerListResponse
 
 export async function searchCustomers(
   query?: CustomerLookupQuery,
+  options?: { signal?: AbortSignal },
 ): Promise<CustomerLookupResponse> {
   const { data } = await api.get<CustomerLookupResponse>('/customers', {
     params: query,
+    signal: options?.signal,
   })
   return data
 }
 
 export async function listCustomers(
   query?: CustomerListQuery,
+  options?: { signal?: AbortSignal },
 ): Promise<CustomerListResponse> {
   const { data } = await api.get<CustomerListResponse>('/customers', {
     params: query,
+    signal: options?.signal,
   })
   return data
 }
 
-export async function getCustomer(id: number): Promise<CustomerResponse> {
-  const { data } = await api.get<CustomerResponse>(`/customers/${id}`)
+export async function getCustomer(
+  id: number,
+  options?: { signal?: AbortSignal },
+): Promise<CustomerResponse> {
+  const { data } = await api.get<CustomerResponse>(`/customers/${id}`, {
+    signal: options?.signal,
+  })
   return data
 }
 

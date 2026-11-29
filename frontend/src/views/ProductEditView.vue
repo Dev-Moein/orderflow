@@ -199,7 +199,7 @@ async function handleSubmit(): Promise<void> {
 
     await router.replace({
       name: 'products-show',
-      params: { id: response.product.id },
+      params: { id: response?.product?.id ?? targetId },
       query: { updated: '1' },
     })
   } catch (error) {
@@ -226,7 +226,13 @@ async function handleSubmit(): Promise<void> {
       }
 
       if (status === 422 || status === 429 || !error.response) {
-        const parsed = extractApiErrors(error, t)
+        const parsed = extractApiErrors(error, t, [
+          'name',
+          'sku',
+          'price',
+          'description',
+          'is_active',
+        ])
         generalError.value = parsed.general
         Object.assign(fieldErrors, parsed.fields)
         return

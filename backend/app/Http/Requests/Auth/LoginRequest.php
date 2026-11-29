@@ -26,7 +26,16 @@ class LoginRequest extends FormRequest
     {
         return [
             'email' => ['required', 'string', 'email'],
-            'password' => ['required', 'string'],
+            'password' => [
+                'required',
+                'string',
+                'max:72',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && strlen($value) > 72) {
+                        $fail('The '.$attribute.' must not exceed 72 bytes.');
+                    }
+                },
+            ],
             'device_name' => ['nullable', 'string', 'max:255'],
         ];
     }

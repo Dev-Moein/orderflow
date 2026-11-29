@@ -1,4 +1,5 @@
 import type { ProductPayload } from '../types/product'
+import { normalizeDigits } from './formatters'
 
 export const MAX_PRODUCT_NAME_LENGTH = 255
 export const MAX_PRODUCT_SKU_LENGTH = 100
@@ -15,7 +16,7 @@ export interface ProductFormState {
 }
 
 export function parseStrictPositiveInt(raw: string): number | null {
-  const trimmed = raw.trim()
+  const trimmed = normalizeDigits(raw.trim())
   if (trimmed === '') {
     return null
   }
@@ -67,7 +68,7 @@ export function validateProductForm(
 export function buildProductPayload(form: ProductFormState): ProductPayload {
   const trimmedSku = form.sku.trim()
   const trimmedDescription = form.description.trim()
-  const parsedPrice = Number(form.price.trim())
+  const parsedPrice = Number(normalizeDigits(form.price.trim()))
 
   return {
     name: form.name.trim(),
