@@ -2,12 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --of-bg-canvas: #f8fafc;
+  --of-bg-surface: #ffffff;
+  --of-bg-subtle: #f1f5f9;
+  --of-border-default: #e2e8f0;
+  --of-border-strong: #cbd5e1;
+  --of-text-primary: #0f172a;
+  --of-text-secondary: #475569;
+  --of-text-muted: #64748b;
+  --of-brand-50: #eff6ff;
+  --of-brand-100: #dbeafe;
+  --of-brand-200: #bfdbfe;
+  --of-brand-500: #3b82f6;
+  --of-brand-600: #2563eb;
+  --of-brand-700: #1d4ed8;
+}
+
 @layer base {
   html {
     direction: rtl;
+    color-scheme: light;
   }
 
   body {
-    @apply bg-charcoal-950 text-charcoal-100 antialiased;
+    @apply bg-surface-canvas text-ink-primary antialiased;
   }
 }

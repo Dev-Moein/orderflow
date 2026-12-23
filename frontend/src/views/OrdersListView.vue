@@ -4,6 +4,12 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import OrderStatusBadge from '../components/OrderStatusBadge.vue'
+import BaseAlert from '../components/ui/BaseAlert.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseCard from '../components/ui/BaseCard.vue'
+import EmptyState from '../components/ui/EmptyState.vue'
+import LoadingSkeleton from '../components/ui/LoadingSkeleton.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { listOrders } from '../services/orders'
 import { useAuthStore } from '../stores/auth'
@@ -229,40 +235,31 @@ onBeforeUnmount(() => {
 <template>
   <DashboardLayout>
     <div class="max-w-6xl space-y-6">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-bold text-white">
-            {{ t('orders.list.title') }}
-          </h1>
-          <p class="mt-1 text-sm text-charcoal-400">
-            {{ t('orders.list.subtitle') }}
-          </p>
-        </div>
-
-        <RouterLink
-          to="/orders/new"
-          class="inline-flex items-center justify-center rounded-lg bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors shrink-0"
-        >
-          {{ t('orders.list.createButton') }}
-        </RouterLink>
-      </div>
-
-      <div
-        v-if="successMessage"
-        role="status"
-        class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex items-center justify-between gap-3 text-sm text-emerald-300"
+      <PageHeader
+        :title="t('orders.list.title')"
+        :subtitle="t('orders.list.subtitle')"
       >
-        <span>{{ successMessage }}</span>
-        <button
-          type="button"
-          class="rounded-lg border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-          @click="successMessage = null"
-        >
-          {{ t('orders.list.dismissNotice') }}
-        </button>
-      </div>
+        <template #actions>
+          <RouterLink
+            to="/orders/new"
+            class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors shrink-0"
+          >
+            {{ t('orders.list.createButton') }}
+          </RouterLink>
+        </template>
+      </PageHeader>
 
-      <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-4 space-y-4">
+      <BaseAlert
+        v-if="successMessage"
+        variant="success"
+        dismissible
+        :dismiss-label="t('orders.list.dismissNotice')"
+        @dismiss="successMessage = null"
+      >
+        {{ successMessage }}
+      </BaseAlert>
+
+      <BaseCard padding="sm" class="space-y-4">
         <div>
           <label for="orders-search" class="sr-only">
             {{ t('orders.list.searchLabel') }}
@@ -272,7 +269,7 @@ onBeforeUnmount(() => {
             v-model="searchQuery"
             type="search"
             :placeholder="t('orders.list.searchPlaceholder')"
-            class="w-full rounded-lg border border-charcoal-700 bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            class="w-full rounded-lg border border-line-strong bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
             @input="handleSearchInput"
           />
         </div>
@@ -284,11 +281,11 @@ onBeforeUnmount(() => {
         >
           <button
             type="button"
-            class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             :class="
               statusFilter === ''
-                ? 'border-accent-500/30 bg-accent-500/15 text-accent-400'
-                : 'border-charcoal-700 bg-charcoal-800/70 text-charcoal-300 hover:bg-charcoal-800 hover:text-white'
+                ? 'border-primary-200 bg-primary-50 text-primary-700 font-semibold'
+                : 'border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
             "
             :aria-pressed="statusFilter === ''"
             @click="selectStatus('')"
@@ -300,11 +297,11 @@ onBeforeUnmount(() => {
             v-for="status in ORDER_STATUSES"
             :key="status"
             type="button"
-            class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             :class="
               statusFilter === status
-                ? 'border-accent-500/30 bg-accent-500/15 text-accent-400'
-                : 'border-charcoal-700 bg-charcoal-800/70 text-charcoal-300 hover:bg-charcoal-800 hover:text-white'
+                ? 'border-primary-200 bg-primary-50 text-primary-700 font-semibold'
+                : 'border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
             "
             :aria-pressed="statusFilter === status"
             @click="selectStatus(status)"
@@ -312,111 +309,96 @@ onBeforeUnmount(() => {
             {{ t(getOrderStatusLabelKey(status)) }}
           </button>
         </div>
-      </section>
+      </BaseCard>
 
-      <div
-        v-if="errorMessage"
-        role="alert"
-        class="rounded-xl border border-red-500/30 bg-red-500/10 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+      <BaseAlert v-if="errorMessage" variant="error">
+        {{ errorMessage }}
+        <template #actions>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="isLoading"
+            @click="fetchOrders(currentPage)"
+          >
+            {{ t('dashboard.retry') }}
+          </BaseButton>
+        </template>
+      </BaseAlert>
+
+      <LoadingSkeleton
+        v-if="!hasLoaded || (isLoading && orders.length === 0)"
+        :rows="5"
+        :aria-label="t('orders.list.loading')"
+      />
+
+      <EmptyState
+        v-else-if="orders.length === 0 && !errorMessage"
+        :description="hasActiveFilters ? t('orders.list.emptyFiltered') : t('orders.empty.orders')"
       >
-        <p class="text-sm text-red-300">
-          {{ errorMessage }}
-        </p>
-        <button
-          type="button"
-          class="self-start sm:self-auto rounded-lg border border-red-500/30 bg-red-500/15 px-3.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-colors"
-          @click="fetchOrders(currentPage)"
-        >
-          {{ t('dashboard.retry') }}
-        </button>
-      </div>
-
-      <section
-        v-else-if="isLoading || !hasLoaded"
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 space-y-4"
-        aria-busy="true"
-      >
-        <p class="text-sm text-charcoal-400">
-          {{ t('orders.list.loading') }}
-        </p>
-        <div class="space-y-3">
-          <div
-            v-for="row in 5"
-            :key="row"
-            class="h-11 rounded-lg bg-charcoal-800/60 animate-pulse"
-          ></div>
-        </div>
-      </section>
-
-      <section
-        v-else-if="orders.length === 0"
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 px-6 py-12 text-center space-y-4"
-      >
-        <p class="text-sm text-charcoal-300">
-          {{ hasActiveFilters ? t('orders.list.emptyFiltered') : t('orders.empty.orders') }}
-        </p>
-
-        <div class="flex justify-center">
-          <button
+        <template #actions>
+          <BaseButton
             v-if="hasActiveFilters"
-            type="button"
-            class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+            variant="secondary"
             @click="clearFilters"
           >
             {{ t('orders.list.clearFilters') }}
-          </button>
+          </BaseButton>
 
           <RouterLink
             v-else
             to="/orders/new"
-            class="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors"
+            class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors"
           >
             {{ t('orders.list.createButton') }}
           </RouterLink>
-        </div>
-      </section>
+        </template>
+      </EmptyState>
 
-      <section
-        v-else
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 overflow-hidden"
+      <BaseCard
+        v-else-if="orders.length > 0"
+        padding="none"
+        class="overflow-hidden"
+        :class="{ 'opacity-60 pointer-events-none': isLoading }"
+        :aria-busy="isLoading ? 'true' : undefined"
       >
-        <div class="overflow-x-auto">
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto">
           <table class="w-full text-start border-collapse">
             <thead>
-              <tr class="border-b border-charcoal-800 bg-charcoal-950/60 text-xs font-medium text-charcoal-400">
-                <th class="px-4 py-3 text-start">{{ t('orders.fields.orderNumber') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('orders.fields.customer') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('orders.fields.status') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('orders.fields.total') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('orders.fields.createdAt') }}</th>
-                <th class="px-4 py-3 text-end">{{ t('orders.list.actions') }}</th>
+              <tr class="border-b border-line bg-surface-subtle text-xs font-medium text-ink-secondary">
+                <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.orderNumber') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.customer') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.status') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.total') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.createdAt') }}</th>
+                <th scope="col" class="px-4 py-3 text-end">{{ t('orders.list.actions') }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-charcoal-800 text-sm">
+            <tbody class="divide-y divide-line text-sm">
               <tr
                 v-for="order in orders"
                 :key="order.id"
-                class="hover:bg-charcoal-800/40 transition-colors"
+                class="hover:bg-surface-subtle/60 transition-colors"
               >
-                <td class="px-4 py-3.5 font-medium text-white whitespace-nowrap" dir="ltr">
-                  {{ order.order_number }}
+                <td class="px-4 py-3.5 font-semibold text-ink-primary whitespace-nowrap text-start">
+                  <span dir="ltr">{{ order.order_number }}</span>
                 </td>
-                <td class="px-4 py-3.5 text-charcoal-200">
+                <td class="px-4 py-3.5 text-ink-secondary">
                   {{ order.customer?.name ?? '—' }}
                 </td>
                 <td class="px-4 py-3.5">
                   <OrderStatusBadge :status="order.status" />
                 </td>
-                <td class="px-4 py-3.5 text-charcoal-200 whitespace-nowrap">
+                <td class="px-4 py-3.5 font-medium text-ink-primary whitespace-nowrap">
                   {{ formatToman(order.total, t('orders.currency')) }}
                 </td>
-                <td class="px-4 py-3.5 text-charcoal-400 whitespace-nowrap">
+                <td class="px-4 py-3.5 text-ink-muted whitespace-nowrap">
                   {{ formatDate(order.created_at) }}
                 </td>
                 <td class="px-4 py-3.5 text-end whitespace-nowrap">
                   <RouterLink
                     :to="`/orders/${order.id}`"
-                    class="inline-flex items-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                    class="inline-flex items-center rounded-lg border border-line-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
                   >
                     {{ t('orders.list.viewAction') }}
                   </RouterLink>
@@ -426,9 +408,42 @@ onBeforeUnmount(() => {
           </table>
         </div>
 
+        <!-- Mobile Card List -->
+        <ul class="md:hidden divide-y divide-line">
+          <li v-for="order in orders" :key="order.id" class="p-4 space-y-3 text-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold text-ink-primary" dir="ltr">
+                  {{ order.order_number }}
+                </div>
+                <div class="text-xs text-ink-secondary mt-0.5 truncate">
+                  {{ order.customer?.name ?? '—' }}
+                </div>
+              </div>
+              <OrderStatusBadge :status="order.status" />
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-xs text-ink-muted">
+              <span class="font-semibold text-ink-primary text-sm">
+                {{ formatToman(order.total, t('orders.currency')) }}
+              </span>
+              <span>{{ formatDate(order.created_at) }}</span>
+            </div>
+
+            <div class="pt-1">
+              <RouterLink
+                :to="`/orders/${order.id}`"
+                class="inline-flex w-full items-center justify-center rounded-lg border border-line-strong bg-surface-card px-3 py-2 text-xs font-medium text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
+              >
+                {{ t('orders.list.viewAction') }}
+              </RouterLink>
+            </div>
+          </li>
+        </ul>
+
         <div
           v-if="meta"
-          class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-charcoal-800 bg-charcoal-950/40 px-4 py-3 text-xs text-charcoal-400"
+          class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-line bg-surface-subtle/60 px-4 py-3 text-xs text-ink-secondary"
         >
           <div class="flex items-center gap-3">
             <span>
@@ -439,7 +454,7 @@ onBeforeUnmount(() => {
                 })
               }}
             </span>
-            <span class="text-charcoal-600">|</span>
+            <span class="text-line-strong" aria-hidden="true">|</span>
             <span>
               {{
                 t('orders.pagination.totalItems', {
@@ -450,26 +465,26 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="flex items-center gap-2">
-            <button
-              type="button"
-              class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            <BaseButton
+              variant="secondary"
+              size="sm"
               :disabled="!canGoPrevious"
               @click="goToPage(meta.current_page - 1)"
             >
               {{ t('orders.pagination.previous') }}
-            </button>
+            </BaseButton>
 
-            <button
-              type="button"
-              class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            <BaseButton
+              variant="secondary"
+              size="sm"
               :disabled="!canGoNext"
               @click="goToPage(meta.current_page + 1)"
             >
               {{ t('orders.pagination.next') }}
-            </button>
+            </BaseButton>
           </div>
         </div>
-      </section>
+      </BaseCard>
     </div>
   </DashboardLayout>
 </template>

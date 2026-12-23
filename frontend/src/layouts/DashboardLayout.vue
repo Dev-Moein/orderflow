@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import BaseButton from '../components/ui/BaseButton.vue'
 import { useAuthStore } from '../stores/auth'
 
 const { t } = useI18n()
@@ -50,97 +51,106 @@ async function handleLogout(): Promise<void> {
 <template>
   <div
     v-if="authStore.isAuthenticated"
-    class="min-h-screen bg-charcoal-950 text-charcoal-100 flex flex-col md:flex-row"
+    class="min-h-screen bg-surface-canvas text-ink-primary flex flex-col md:flex-row"
   >
-    <aside class="w-full md:w-64 md:shrink-0 border-b md:border-b-0 md:border-e border-charcoal-800 bg-charcoal-900">
-      <div class="flex items-center justify-between md:justify-start gap-2.5 px-5 py-4 border-b border-charcoal-800">
+    <aside class="w-full md:w-64 md:shrink-0 border-b md:border-b-0 md:border-e border-line bg-surface-card">
+      <div class="flex items-center justify-between md:justify-start gap-2.5 px-5 py-4 border-b border-line">
         <div class="flex items-center gap-2.5">
-          <span class="h-3 w-3 rounded-sm bg-accent-500"></span>
-          <span class="text-lg font-bold tracking-tight text-white">{{ t('app.name') }}</span>
+          <span
+            class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary-600 text-white text-xs font-bold"
+            aria-hidden="true"
+          >
+            O
+          </span>
+          <span class="text-lg font-bold tracking-tight text-ink-primary">{{ t('app.name') }}</span>
         </div>
-        <button
-          type="button"
-          class="md:hidden rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+        <BaseButton
+          variant="secondary"
+          size="sm"
+          class="md:hidden"
           :disabled="isLoggingOut"
           @click="handleLogout"
         >
           {{ isLoggingOut ? t('auth.loggingOut') : t('auth.logout') }}
-        </button>
+        </BaseButton>
       </div>
 
       <div
         v-if="authStore.user?.shop?.name || authStore.user?.name"
-        class="md:hidden flex items-center justify-between gap-2 px-5 py-2 border-b border-charcoal-800 bg-charcoal-900/50 text-xs text-charcoal-300"
+        class="md:hidden flex items-center justify-between gap-2 px-5 py-2 border-b border-line bg-surface-subtle/70 text-xs text-ink-secondary"
       >
-        <span v-if="authStore.user?.shop?.name" class="font-medium text-white truncate">
+        <span v-if="authStore.user?.shop?.name" class="font-semibold text-ink-primary truncate">
           {{ authStore.user.shop.name }}
         </span>
-        <span v-if="authStore.user?.name" class="text-charcoal-400 truncate">
+        <span v-if="authStore.user?.name" class="text-ink-muted truncate">
           {{ authStore.user.name }}
         </span>
       </div>
 
-      <nav class="p-3 space-y-1" :aria-label="t('dashboard.mainNavigation')">
+      <nav
+        class="p-3 grid grid-cols-2 gap-1.5 md:block md:space-y-1"
+        :aria-label="t('dashboard.mainNavigation')"
+      >
         <RouterLink
           :to="{ name: 'dashboard' }"
-          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium border transition-colors"
+          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           :class="
             isDashboardActive
-              ? 'bg-accent-500/10 text-accent-400 border-accent-500/20'
-              : 'border-transparent text-charcoal-300 hover:bg-charcoal-800/70 hover:text-white'
+              ? 'bg-primary-50 text-primary-700 border-primary-200 font-semibold'
+              : 'border-transparent font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
           "
         >
           <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="isDashboardActive ? 'bg-accent-500' : 'bg-charcoal-500'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+            :class="isDashboardActive ? 'bg-primary-600' : 'bg-ink-muted/60'"
           ></span>
           <span>{{ t('dashboard.navTitle') }}</span>
         </RouterLink>
 
         <RouterLink
           :to="{ name: 'orders' }"
-          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium border transition-colors"
+          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           :class="
             isOrdersActive
-              ? 'bg-accent-500/10 text-accent-400 border-accent-500/20'
-              : 'border-transparent text-charcoal-300 hover:bg-charcoal-800/70 hover:text-white'
+              ? 'bg-primary-50 text-primary-700 border-primary-200 font-semibold'
+              : 'border-transparent font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
           "
         >
           <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="isOrdersActive ? 'bg-accent-500' : 'bg-charcoal-500'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+            :class="isOrdersActive ? 'bg-primary-600' : 'bg-ink-muted/60'"
           ></span>
           <span>{{ t('orders.navTitle') }}</span>
         </RouterLink>
 
         <RouterLink
           :to="{ name: 'customers' }"
-          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium border transition-colors"
+          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           :class="
             isCustomersActive
-              ? 'bg-accent-500/10 text-accent-400 border-accent-500/20'
-              : 'border-transparent text-charcoal-300 hover:bg-charcoal-800/70 hover:text-white'
+              ? 'bg-primary-50 text-primary-700 border-primary-200 font-semibold'
+              : 'border-transparent font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
           "
         >
           <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="isCustomersActive ? 'bg-accent-500' : 'bg-charcoal-500'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+            :class="isCustomersActive ? 'bg-primary-600' : 'bg-ink-muted/60'"
           ></span>
           <span>{{ t('customers.navTitle') }}</span>
         </RouterLink>
 
         <RouterLink
           :to="{ name: 'products' }"
-          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium border transition-colors"
+          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           :class="
             isProductsActive
-              ? 'bg-accent-500/10 text-accent-400 border-accent-500/20'
-              : 'border-transparent text-charcoal-300 hover:bg-charcoal-800/70 hover:text-white'
+              ? 'bg-primary-50 text-primary-700 border-primary-200 font-semibold'
+              : 'border-transparent font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
           "
         >
           <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="isProductsActive ? 'bg-accent-500' : 'bg-charcoal-500'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+            :class="isProductsActive ? 'bg-primary-600' : 'bg-ink-muted/60'"
           ></span>
           <span>{{ t('products.navTitle') }}</span>
         </RouterLink>
@@ -148,25 +158,25 @@ async function handleLogout(): Promise<void> {
     </aside>
 
     <div class="flex-1 flex flex-col min-w-0">
-      <header class="hidden md:flex items-center justify-between border-b border-charcoal-800 bg-charcoal-900/60 px-6 py-3.5">
-        <div class="text-sm text-charcoal-300">
-          <span v-if="authStore.user?.shop?.name" class="font-medium text-white">
+      <header class="hidden md:flex items-center justify-between border-b border-line bg-surface-card px-6 py-3.5">
+        <div class="text-sm text-ink-secondary">
+          <span v-if="authStore.user?.shop?.name" class="font-semibold text-ink-primary">
             {{ authStore.user.shop.name }}
           </span>
         </div>
 
         <div class="flex items-center gap-4">
-          <span v-if="authStore.user?.name" class="text-sm text-charcoal-300">
+          <span v-if="authStore.user?.name" class="text-sm text-ink-secondary">
             {{ authStore.user.name }}
           </span>
-          <button
-            type="button"
-            class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-3.5 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 transition-colors"
+          <BaseButton
+            variant="secondary"
+            size="sm"
             :disabled="isLoggingOut"
             @click="handleLogout"
           >
             {{ isLoggingOut ? t('auth.loggingOut') : t('auth.logout') }}
-          </button>
+          </BaseButton>
         </div>
       </header>
 
@@ -178,39 +188,45 @@ async function handleLogout(): Promise<void> {
 
   <div
     v-else
-    class="min-h-screen bg-charcoal-950 text-charcoal-100 flex items-center justify-center px-4 py-8"
+    class="min-h-screen bg-surface-canvas text-ink-primary flex items-center justify-center px-4 py-8"
   >
-    <div class="w-full max-w-md rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 sm:p-8 shadow-xl text-start">
-      <div v-if="authStore.isVerifying" class="text-sm text-charcoal-300">
-        {{ t('dashboard.verifyingSession') }}
+    <div class="w-full max-w-md rounded-2xl border border-line bg-surface-card p-6 sm:p-8 shadow-sm text-start">
+      <div
+        v-if="authStore.isVerifying"
+        role="status"
+        aria-busy="true"
+        class="flex items-center gap-3 text-sm text-ink-secondary"
+      >
+        <span class="h-2.5 w-2.5 rounded-full bg-primary-600 animate-pulse shrink-0" aria-hidden="true"></span>
+        <span>{{ t('dashboard.verifyingSession') }}</span>
       </div>
 
-      <div v-else-if="authStore.sessionError" class="space-y-4">
-        <h1 class="text-lg font-bold text-white">
+      <div v-else-if="authStore.sessionError" role="alert" class="space-y-4">
+        <h1 class="text-lg font-bold text-ink-primary">
           {{ t('dashboard.sessionVerifyErrorTitle') }}
         </h1>
-        <p class="text-sm text-charcoal-300 leading-relaxed">
+        <p class="text-sm text-ink-secondary leading-relaxed">
           {{ t('dashboard.sessionVerifyError') }}
         </p>
 
         <div class="flex flex-wrap items-center gap-3 pt-2">
-          <button
-            type="button"
-            class="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 disabled:opacity-50 transition-colors"
+          <BaseButton
+            variant="primary"
+            size="sm"
             :disabled="authStore.isVerifying"
             @click="handleRetry"
           >
             {{ t('dashboard.retry') }}
-          </button>
+          </BaseButton>
 
-          <button
-            type="button"
-            class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 transition-colors"
+          <BaseButton
+            variant="secondary"
+            size="sm"
             :disabled="isLoggingOut"
             @click="handleLogout"
           >
             {{ isLoggingOut ? t('auth.loggingOut') : t('auth.logout') }}
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>

@@ -8,31 +8,31 @@ export default {
   theme: {
     extend: {
       colors: {
-        charcoal: {
-          50: '#f6f6f7',
-          100: '#e1e2e5',
-          200: '#c3c5ca',
-          300: '#9ea1a8',
-          400: '#797d86',
-          500: '#5e626b',
-          600: '#4a4d55',
-          700: '#3d3f45',
-          800: '#27282c',
-          900: '#18191c',
-          950: '#111214',
+        surface: {
+          canvas: 'var(--of-bg-canvas)',
+          card: 'var(--of-bg-surface)',
+          subtle: 'var(--of-bg-subtle)',
         },
-        accent: {
-          50: '#fff7ed',
-          100: '#ffedd5',
-          200: '#fed7aa',
-          300: '#fdba74',
-          400: '#fb923c',
-          500: '#f97316',
-          600: '#ea580c',
-          700: '#c2410c',
-          800: '#9a3412',
-          900: '#7c2d12',
-          950: '#431407',
+        line: {
+          DEFAULT: 'var(--of-border-default)',
+          strong: 'var(--of-border-strong)',
+        },
+        ink: {
+          primary: 'var(--of-text-primary)',
+          secondary: 'var(--of-text-secondary)',
+          muted: 'var(--of-text-muted)',
+        },
+        primary: {
+          50: '#eff6ff',
+          100: '#dbeafe',
+          200: '#bfdbfe',
+          300: '#93c5fd',
+          400: '#60a5fa',
+          500: '#3b82f6',
+          600: '#2563eb',
+          700: '#1d4ed8',
+          800: '#1e40af',
+          900: '#1e3a8a',
         },
       },
       fontFamily: {

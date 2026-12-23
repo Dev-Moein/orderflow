@@ -3,6 +3,13 @@ import axios from 'axios'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import BaseAlert from '../components/ui/BaseAlert.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseCard from '../components/ui/BaseCard.vue'
+import EmptyState from '../components/ui/EmptyState.vue'
+import LoadingSkeleton from '../components/ui/LoadingSkeleton.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import StatusBadge from '../components/ui/StatusBadge.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { listProducts } from '../services/products'
 import { useAuthStore } from '../stores/auth'
@@ -89,13 +96,11 @@ function getStatusLabel(product: Product): string {
     : t('products.status.inactive')
 }
 
-function getStatusBadgeClass(product: Product): string {
+function getStatusVariant(product: Product): 'neutral' | 'success' | 'warning' {
   if (product.deleted_at) {
-    return 'border-charcoal-700 bg-charcoal-800 text-charcoal-300'
+    return 'neutral'
   }
-  return product.is_active
-    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+  return product.is_active ? 'success' : 'warning'
 }
 
 function buildFilterQuery(mode: ProductFilterMode): Pick<ProductListQuery, 'archived' | 'is_active'> {
@@ -286,42 +291,33 @@ onBeforeUnmount(() => {
   <DashboardLayout>
     <div class="max-w-6xl space-y-6">
       <!-- Header -->
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-bold text-white">
-            {{ t('products.list.title') }}
-          </h1>
-          <p class="mt-1 text-sm text-charcoal-400">
-            {{ t('products.list.subtitle') }}
-          </p>
-        </div>
-
-        <RouterLink
-          :to="{ name: 'products-create' }"
-          class="inline-flex items-center justify-center rounded-lg bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors shrink-0"
-        >
-          {{ t('products.list.createButton') }}
-        </RouterLink>
-      </div>
+      <PageHeader
+        :title="t('products.list.title')"
+        :subtitle="t('products.list.subtitle')"
+      >
+        <template #actions>
+          <RouterLink
+            :to="{ name: 'products-create' }"
+            class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors shrink-0"
+          >
+            {{ t('products.list.createButton') }}
+          </RouterLink>
+        </template>
+      </PageHeader>
 
       <!-- Success Banner -->
-      <div
+      <BaseAlert
         v-if="successMessage"
-        role="status"
-        class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex items-center justify-between gap-3 text-sm text-emerald-300"
+        variant="success"
+        dismissible
+        :dismiss-label="t('products.list.dismissNotice')"
+        @dismiss="successMessage = null"
       >
-        <span>{{ successMessage }}</span>
-        <button
-          type="button"
-          class="rounded-lg border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-          @click="successMessage = null"
-        >
-          {{ t('products.list.dismissNotice') }}
-        </button>
-      </div>
+        {{ successMessage }}
+      </BaseAlert>
 
       <!-- Search & Filters -->
-      <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-4 space-y-4">
+      <BaseCard padding="sm" class="space-y-4">
         <div>
           <label for="products-search" class="sr-only">
             {{ t('products.list.searchLabel') }}
@@ -331,14 +327,14 @@ onBeforeUnmount(() => {
             v-model="searchQuery"
             type="search"
             :placeholder="t('products.list.searchPlaceholder')"
-            class="w-full rounded-lg border border-charcoal-700 bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            class="w-full rounded-lg border border-line-strong bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
             @input="handleSearchInput"
           />
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div
-            class="flex flex-wrap items-center gap-2"
+            class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface-subtle p-1"
             role="group"
             :aria-label="t('products.list.filterLabel')"
           >
@@ -346,11 +342,11 @@ onBeforeUnmount(() => {
               v-for="option in FILTER_OPTIONS"
               :key="option.value"
               type="button"
-              class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+              class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
               :class="
                 statusFilter === option.value
-                  ? 'border-accent-500/30 bg-accent-500/15 text-accent-400'
-                  : 'border-charcoal-700 bg-charcoal-800/70 text-charcoal-300 hover:bg-charcoal-800 hover:text-white'
+                  ? 'bg-primary-600 text-white shadow-sm'
+                  : 'text-ink-secondary hover:text-ink-primary'
               "
               :aria-pressed="statusFilter === option.value"
               @click="selectFilter(option.value)"
@@ -359,126 +355,107 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <span v-if="isLoading && hasLoaded" class="text-xs text-charcoal-400">
+          <span v-if="isLoading && hasLoaded" class="text-xs text-ink-secondary">
             {{ t('products.list.updating') }}
           </span>
         </div>
-      </section>
+      </BaseCard>
 
       <!-- Error State -->
-      <div
-        v-if="errorMessage"
-        role="alert"
-        class="rounded-xl border border-red-500/30 bg-red-500/10 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <p class="text-sm text-red-300">
-          {{ errorMessage }}
-        </p>
-        <button
-          type="button"
-          class="self-start sm:self-auto rounded-lg border border-red-500/30 bg-red-500/15 px-3.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-colors"
-          @click="fetchProducts(currentPage)"
-        >
-          {{ t('dashboard.retry') }}
-        </button>
-      </div>
+      <BaseAlert v-if="errorMessage" variant="error">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <span>{{ errorMessage }}</span>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            class="self-start sm:self-auto"
+            @click="fetchProducts(currentPage)"
+          >
+            {{ t('dashboard.retry') }}
+          </BaseButton>
+        </div>
+      </BaseAlert>
 
       <!-- Initial Loading Skeleton -->
-      <section
-        v-else-if="!hasLoaded"
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 space-y-4"
-        aria-busy="true"
-      >
-        <p class="text-sm text-charcoal-400">
+      <BaseCard v-else-if="!hasLoaded" aria-busy="true">
+        <p class="text-sm text-ink-secondary mb-3">
           {{ t('products.list.loading') }}
         </p>
-        <div class="space-y-3">
-          <div
-            v-for="row in 5"
-            :key="row"
-            class="h-11 rounded-lg bg-charcoal-800/60 animate-pulse"
-          ></div>
-        </div>
-      </section>
+        <LoadingSkeleton :rows="5" />
+      </BaseCard>
 
       <!-- Empty State -->
-      <section
-        v-else-if="products.length === 0"
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 px-6 py-12 text-center space-y-4"
-      >
-        <p class="text-sm text-charcoal-300">
-          {{ emptyStateMessage }}
-        </p>
+      <BaseCard v-else-if="products.length === 0">
+        <EmptyState :description="emptyStateMessage">
+          <template #actions>
+            <BaseButton
+              v-if="hasSearchQuery"
+              variant="secondary"
+              @click="clearSearch"
+            >
+              {{ t('products.list.clearSearch') }}
+            </BaseButton>
 
-        <div v-if="hasSearchQuery" class="flex justify-center">
-          <button
-            type="button"
-            class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
-            @click="clearSearch"
-          >
-            {{ t('products.list.clearSearch') }}
-          </button>
-        </div>
-
-        <div v-else-if="statusFilter !== 'archived' && statusFilter !== 'inactive'" class="flex justify-center">
-          <RouterLink
-            :to="{ name: 'products-create' }"
-            class="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors"
-          >
-            {{ t('products.list.createButton') }}
-          </RouterLink>
-        </div>
-      </section>
+            <RouterLink
+              v-else-if="statusFilter !== 'archived' && statusFilter !== 'inactive'"
+              :to="{ name: 'products-create' }"
+              class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors"
+            >
+              {{ t('products.list.createButton') }}
+            </RouterLink>
+          </template>
+        </EmptyState>
+      </BaseCard>
 
       <!-- Product List -->
-      <section
+      <BaseCard
         v-else
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 overflow-hidden transition-opacity"
+        padding="none"
+        class="overflow-hidden transition-opacity"
         :class="{ 'opacity-60': isLoading }"
+        :aria-busy="isLoading"
       >
         <!-- Desktop Table -->
         <div class="hidden md:block overflow-x-auto">
           <table class="w-full text-start border-collapse">
             <thead>
-              <tr class="border-b border-charcoal-800 bg-charcoal-950/60 text-xs font-medium text-charcoal-400">
-                <th class="px-4 py-3 text-start">{{ t('products.fields.name') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('products.fields.sku') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('products.fields.price') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('products.fields.status') }}</th>
-                <th class="px-4 py-3 text-start">{{ t('products.fields.createdAt') }}</th>
-                <th class="px-4 py-3 text-end">{{ t('products.list.actions') }}</th>
+              <tr class="border-b border-line bg-surface-subtle text-xs font-medium text-ink-secondary">
+                <th scope="col" class="px-4 py-3 text-start">{{ t('products.fields.name') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('products.fields.sku') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('products.fields.price') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('products.fields.status') }}</th>
+                <th scope="col" class="px-4 py-3 text-start">{{ t('products.fields.createdAt') }}</th>
+                <th scope="col" class="px-4 py-3 text-end">{{ t('products.list.actions') }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-charcoal-800 text-sm">
+            <tbody class="divide-y divide-line text-sm">
               <tr
                 v-for="product in products"
                 :key="product.id"
-                class="hover:bg-charcoal-800/40 transition-colors"
+                class="hover:bg-surface-subtle/60 transition-colors"
               >
-                <td class="px-4 py-3.5 font-medium text-white">
+                <td class="px-4 py-3.5 font-medium text-ink-primary">
                   {{ product.name }}
                 </td>
-                <td class="px-4 py-3.5 text-charcoal-300 whitespace-nowrap" dir="ltr">
-                  {{ product.sku || '—' }}
+                <td class="px-4 py-3.5 text-ink-secondary whitespace-nowrap">
+                  <span dir="ltr">{{ product.sku || '—' }}</span>
                 </td>
-                <td class="px-4 py-3.5 text-accent-400 font-medium whitespace-nowrap">
+                <td class="px-4 py-3.5 text-primary-700 font-semibold whitespace-nowrap">
                   {{ formatToman(product.price, t('orders.currency')) }}
                 </td>
                 <td class="px-4 py-3.5">
-                  <span
-                    class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                    :class="getStatusBadgeClass(product)"
-                  >
-                    {{ getStatusLabel(product) }}
-                  </span>
+                  <StatusBadge
+                    :label="getStatusLabel(product)"
+                    :variant="getStatusVariant(product)"
+                  />
                 </td>
-                <td class="px-4 py-3.5 text-charcoal-400 whitespace-nowrap">
+                <td class="px-4 py-3.5 text-ink-secondary whitespace-nowrap">
                   {{ formatDate(product.created_at) }}
                 </td>
                 <td class="px-4 py-3.5 text-end whitespace-nowrap">
                   <RouterLink
                     :to="{ name: 'products-show', params: { id: product.id } }"
-                    class="inline-flex items-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                    class="inline-flex items-center rounded-lg border border-line-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
                   >
                     {{ t('products.list.viewAction') }}
                   </RouterLink>
@@ -489,39 +466,38 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Mobile Card List -->
-        <ul class="md:hidden divide-y divide-charcoal-800">
+        <ul class="md:hidden divide-y divide-line">
           <li v-for="product in products" :key="product.id" class="p-4 space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-white break-words">
+                <div class="text-sm font-semibold text-ink-primary break-words">
                   {{ product.name }}
                 </div>
-                <div v-if="product.sku" class="text-xs text-charcoal-400 mt-0.5" dir="ltr">
-                  {{ product.sku }}
+                <div v-if="product.sku" class="text-xs text-ink-secondary mt-0.5">
+                  <span dir="ltr">{{ product.sku }}</span>
                 </div>
               </div>
 
-              <span
-                class="shrink-0 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
-                :class="getStatusBadgeClass(product)"
-              >
-                {{ getStatusLabel(product) }}
-              </span>
+              <StatusBadge
+                class="shrink-0"
+                :label="getStatusLabel(product)"
+                :variant="getStatusVariant(product)"
+              />
             </div>
 
-            <div class="flex items-center justify-between pt-1 border-t border-charcoal-800/60 text-xs">
-              <div class="flex items-center gap-3">
-                <span class="font-semibold text-accent-400">
+            <div class="flex items-center justify-between pt-2 border-t border-line text-xs">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="font-semibold text-primary-700 whitespace-nowrap">
                   {{ formatToman(product.price, t('orders.currency')) }}
                 </span>
-                <span class="text-charcoal-400">
+                <span class="text-ink-secondary whitespace-nowrap">
                   {{ formatDate(product.created_at) }}
                 </span>
               </div>
 
               <RouterLink
                 :to="{ name: 'products-show', params: { id: product.id } }"
-                class="inline-flex items-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white"
+                class="inline-flex items-center rounded-lg border border-line-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors shrink-0"
               >
                 {{ t('products.list.viewAction') }}
               </RouterLink>
@@ -532,7 +508,7 @@ onBeforeUnmount(() => {
         <!-- Pagination Footer -->
         <div
           v-if="meta"
-          class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-charcoal-800 bg-charcoal-950/40 px-4 py-3 text-xs text-charcoal-400"
+          class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-line bg-surface-subtle px-4 py-3 text-xs text-ink-secondary"
         >
           <div class="flex items-center gap-3">
             <span>
@@ -543,7 +519,7 @@ onBeforeUnmount(() => {
                 })
               }}
             </span>
-            <span class="text-charcoal-600">|</span>
+            <span class="text-line-strong" aria-hidden="true">|</span>
             <span>
               {{
                 t('orders.pagination.totalItems', {
@@ -554,26 +530,26 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="flex items-center gap-2">
-            <button
-              type="button"
-              class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            <BaseButton
+              variant="secondary"
+              size="sm"
               :disabled="!canGoPrevious"
               @click="goToPage(meta.current_page - 1)"
             >
               {{ t('orders.pagination.previous') }}
-            </button>
+            </BaseButton>
 
-            <button
-              type="button"
-              class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            <BaseButton
+              variant="secondary"
+              size="sm"
               :disabled="!canGoNext"
               @click="goToPage(meta.current_page + 1)"
             >
               {{ t('orders.pagination.next') }}
-            </button>
+            </BaseButton>
           </div>
         </div>
-      </section>
+      </BaseCard>
     </div>
   </DashboardLayout>
 </template>

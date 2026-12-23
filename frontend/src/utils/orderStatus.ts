@@ -28,12 +28,12 @@ export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[
 }
 
 export const ORDER_STATUS_BADGE_CLASSES: Record<OrderStatus, string> = {
-  pending: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-  confirmed: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
-  processing: 'border-accent-500/30 bg-accent-500/10 text-accent-400',
-  shipped: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
-  delivered: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-  cancelled: 'border-red-500/30 bg-red-500/10 text-red-300',
+  pending: 'border-amber-200 bg-amber-50 text-amber-800',
+  confirmed: 'border-sky-200 bg-sky-50 text-sky-800',
+  processing: 'border-primary-200 bg-primary-50 text-primary-700',
+  shipped: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+  delivered: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  cancelled: 'border-red-200 bg-red-50 text-red-700',
 }
 
 export function getOrderStatusLabelKey(status: OrderStatus): string {

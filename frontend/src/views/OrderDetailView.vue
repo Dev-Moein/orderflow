@@ -4,6 +4,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import OrderStatusBadge from '../components/OrderStatusBadge.vue'
+import BaseAlert from '../components/ui/BaseAlert.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseCard from '../components/ui/BaseCard.vue'
+import EmptyState from '../components/ui/EmptyState.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import StatusBadge from '../components/ui/StatusBadge.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { getOrder, updateOrderStatus } from '../services/orders'
 import { useAuthStore } from '../stores/auth'
@@ -383,22 +389,18 @@ onBeforeUnmount(() => {
 
 <template>
   <DashboardLayout>
-    <div class="max-w-5xl space-y-6">
+    <div class="max-w-6xl space-y-6">
       <!-- Top Bar -->
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-bold text-white">
-            {{ t('orders.detail.title') }}
-          </h1>
-        </div>
-
-        <RouterLink
-          :to="{ name: 'orders' }"
-          class="inline-flex items-center justify-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors self-start sm:self-auto"
-        >
-          {{ t('orders.detail.backToOrders') }}
-        </RouterLink>
-      </div>
+      <PageHeader :title="t('orders.detail.title')">
+        <template #actions>
+          <RouterLink
+            :to="{ name: 'orders' }"
+            class="inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface-card px-4 py-2 text-sm font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
+          >
+            {{ t('orders.detail.backToOrders') }}
+          </RouterLink>
+        </template>
+      </PageHeader>
 
       <!-- Loading Skeleton -->
       <section
@@ -406,96 +408,78 @@ onBeforeUnmount(() => {
         class="space-y-4"
         aria-busy="true"
       >
-        <p class="text-sm text-charcoal-400">
+        <p class="text-sm text-ink-secondary">
           {{ t('orders.detail.loading') }}
         </p>
-        <div class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 space-y-4">
-          <div class="h-7 w-48 rounded-lg bg-charcoal-800/70 animate-pulse"></div>
-          <div class="h-4 w-72 rounded bg-charcoal-800/50 animate-pulse"></div>
-        </div>
+        <BaseCard padding="md" class="space-y-4">
+          <div class="h-7 w-48 rounded-lg bg-surface-subtle animate-pulse"></div>
+          <div class="h-4 w-72 rounded bg-surface-subtle animate-pulse"></div>
+        </BaseCard>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div class="h-40 rounded-xl border border-charcoal-800 bg-charcoal-900 animate-pulse"></div>
-          <div class="h-40 rounded-xl border border-charcoal-800 bg-charcoal-900 animate-pulse"></div>
+          <div class="h-40 rounded-xl border border-line bg-surface-card shadow-sm animate-pulse"></div>
+          <div class="h-40 rounded-xl border border-line bg-surface-card shadow-sm animate-pulse"></div>
         </div>
       </section>
 
       <!-- Not Found State -->
-      <section
+      <EmptyState
         v-else-if="isNotFound"
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 px-6 py-12 text-center space-y-4"
+        :title="t('orders.detail.notFoundTitle')"
+        :description="t('orders.detail.notFoundDescription')"
       >
-        <h2 class="text-lg font-semibold text-white">
-          {{ t('orders.detail.notFoundTitle') }}
-        </h2>
-        <p class="text-sm text-charcoal-400 max-w-md mx-auto">
-          {{ t('orders.detail.notFoundDescription') }}
-        </p>
-        <div class="pt-2">
+        <template #actions>
           <RouterLink
             :to="{ name: 'orders' }"
-            class="inline-flex items-center rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors"
+            class="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
           >
             {{ t('orders.detail.backToOrders') }}
           </RouterLink>
-        </div>
-      </section>
+        </template>
+      </EmptyState>
 
       <!-- Error State -->
-      <div
-        v-else-if="errorMessage"
-        role="alert"
-        class="rounded-xl border border-red-500/30 bg-red-500/10 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <p class="text-sm text-red-300">
-          {{ errorMessage }}
-        </p>
-        <button
-          type="button"
-          class="self-start sm:self-auto rounded-lg border border-red-500/30 bg-red-500/15 px-3.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-colors"
-          @click="loadOrder"
-        >
-          {{ t('dashboard.retry') }}
-        </button>
-      </div>
+      <BaseAlert v-else-if="errorMessage" variant="error">
+        {{ errorMessage }}
+        <template #actions>
+          <BaseButton variant="secondary" size="sm" @click="loadOrder">
+            {{ t('dashboard.retry') }}
+          </BaseButton>
+        </template>
+      </BaseAlert>
 
       <!-- Order Content -->
       <template v-else-if="order">
         <!-- Status Update Success Banner -->
-        <div
+        <BaseAlert
           v-if="statusSuccessMessage"
-          role="status"
-          class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex items-center justify-between gap-3 text-sm text-emerald-300"
+          variant="success"
+          dismissible
+          :dismiss-label="t('orders.statusActions.dismissNotice')"
+          @dismiss="statusSuccessMessage = null"
         >
-          <span>{{ statusSuccessMessage }}</span>
-          <button
-            type="button"
-            class="rounded-lg border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            @click="statusSuccessMessage = null"
-          >
-            {{ t('orders.statusActions.dismissNotice') }}
-          </button>
-        </div>
+          {{ statusSuccessMessage }}
+        </BaseAlert>
 
         <!-- Order Header Card -->
-        <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 sm:p-6 space-y-5">
+        <BaseCard padding="md" class="space-y-5">
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div class="flex flex-wrap items-center gap-3">
-              <span class="text-xl font-bold text-white" dir="ltr">
+              <span class="text-xl font-bold text-ink-primary" dir="ltr">
                 {{ order.order_number }}
               </span>
               <OrderStatusBadge :status="order.status" />
             </div>
 
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-charcoal-400">
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-ink-secondary">
               <span>
                 {{ t('orders.fields.createdAt') }}:
-                <strong class="font-medium text-charcoal-200">
+                <strong class="font-medium text-ink-primary">
                   {{ formatDateTime(order.created_at) }}
                 </strong>
               </span>
               <span v-if="order.updated_at">
                 {{ t('orders.fields.updatedAt') }}:
-                <strong class="font-medium text-charcoal-200">
+                <strong class="font-medium text-ink-primary">
                   {{ formatDateTime(order.updated_at) }}
                 </strong>
               </span>
@@ -505,128 +489,122 @@ onBeforeUnmount(() => {
           <!-- Status Actions -->
           <div
             v-if="!isTerminalStatus && availableNextStatuses.length > 0"
-            class="border-t border-charcoal-800 pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            class="border-t border-line pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <span class="text-xs font-medium text-charcoal-400">
+            <span class="text-xs font-medium text-ink-secondary">
               {{ t('orders.statusActions.sectionTitle') }}
             </span>
 
             <div class="flex flex-wrap items-center gap-2.5">
-              <button
+              <BaseButton
                 v-for="nextStatus in availableNextStatuses"
                 :key="nextStatus"
-                type="button"
+                :variant="nextStatus === 'cancelled' ? 'danger' : 'primary'"
+                size="sm"
                 :disabled="isUpdatingStatus"
-                class="rounded-lg px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                :class="
-                  nextStatus === 'cancelled'
-                    ? 'border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 focus-visible:ring-red-400'
-                    : 'bg-accent-600 text-white hover:bg-accent-500 focus-visible:ring-accent-400'
-                "
                 @click="openStatusDialog(nextStatus)"
               >
                 {{ getActionLabel(nextStatus) }}
-              </button>
+              </BaseButton>
             </div>
           </div>
 
           <p
             v-else-if="isTerminalStatus"
-            class="border-t border-charcoal-800 pt-3 text-xs text-charcoal-400"
+            class="border-t border-line pt-3 text-xs text-ink-muted"
           >
             {{ t('orders.statusActions.terminalNotice') }}
           </p>
-        </section>
+        </BaseCard>
 
         <!-- Customer & Financial Summary -->
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
           <!-- Customer Info -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
+          <BaseCard padding="md" class="space-y-4">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-base font-semibold text-white">
+              <h2 class="text-base font-semibold text-ink-primary">
                 {{ t('orders.detail.customerSection') }}
               </h2>
-              <span
+              <StatusBadge
                 v-if="order.customer?.deleted_at"
-                class="rounded-full border border-charcoal-700 bg-charcoal-800 px-2.5 py-0.5 text-[11px] font-medium text-charcoal-300"
-              >
-                {{ t('orders.detail.customerArchived') }}
-              </span>
+                variant="neutral"
+                :label="t('orders.detail.customerArchived')"
+              />
             </div>
 
-            <p v-if="!order.customer" class="text-sm text-charcoal-400">
+            <p v-if="!order.customer" class="text-sm text-ink-secondary">
               {{ t('orders.detail.customerUnavailable') }}
             </p>
 
             <dl v-else class="space-y-3 text-sm">
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('orders.fields.customer') }}</dt>
-                <dd class="font-medium text-white text-end">{{ order.customer.name }}</dd>
+                <dt class="text-ink-secondary shrink-0">{{ t('orders.fields.customer') }}</dt>
+                <dd class="font-medium text-ink-primary text-end min-w-0">{{ order.customer.name }}</dd>
               </div>
 
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('orders.detail.customerPhone') }}</dt>
-                <dd class="text-charcoal-200 text-end" dir="ltr">
-                  {{ order.customer.phone || t('orders.detail.notProvided') }}
+                <dt class="text-ink-secondary shrink-0">{{ t('orders.detail.customerPhone') }}</dt>
+                <dd class="text-ink-primary text-end min-w-0">
+                  <span dir="ltr">{{ order.customer.phone || t('orders.detail.notProvided') }}</span>
                 </dd>
               </div>
 
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('orders.detail.customerEmail') }}</dt>
-                <dd class="text-charcoal-200 text-end break-all" dir="ltr">
-                  {{ order.customer.email || t('orders.detail.notProvided') }}
+                <dt class="text-ink-secondary shrink-0">{{ t('orders.detail.customerEmail') }}</dt>
+                <dd class="text-ink-primary text-end break-all min-w-0">
+                  <span dir="ltr">{{ order.customer.email || t('orders.detail.notProvided') }}</span>
                 </dd>
               </div>
 
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('orders.detail.customerAddress') }}</dt>
-                <dd class="text-charcoal-200 text-end leading-relaxed">
+                <dt class="text-ink-secondary shrink-0">{{ t('orders.detail.customerAddress') }}</dt>
+                <dd class="text-ink-primary text-end leading-relaxed min-w-0">
                   {{ order.customer.address || t('orders.detail.notProvided') }}
                 </dd>
               </div>
             </dl>
-          </section>
+          </BaseCard>
 
           <!-- Financial Summary -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
-            <h2 class="text-base font-semibold text-white">
+          <BaseCard padding="md" class="space-y-4">
+            <h2 class="text-base font-semibold text-ink-primary">
               {{ t('orders.detail.summarySection') }}
             </h2>
 
             <dl class="space-y-3 text-sm">
               <div class="flex items-center justify-between gap-4">
-                <dt class="text-charcoal-400">{{ t('orders.fields.subtotal') }}</dt>
-                <dd class="font-medium text-white">
+                <dt class="text-ink-secondary">{{ t('orders.fields.subtotal') }}</dt>
+                <dd class="font-medium text-ink-primary">
                   {{ formatToman(order.subtotal, t('orders.currency')) }}
                 </dd>
               </div>
 
               <div class="flex items-center justify-between gap-4">
-                <dt class="text-charcoal-400">{{ t('orders.fields.discount') }}</dt>
-                <dd class="font-medium text-charcoal-200">
+                <dt class="text-ink-secondary">{{ t('orders.fields.discount') }}</dt>
+                <dd class="font-medium text-ink-primary">
                   {{ formatToman(order.discount, t('orders.currency')) }}
                 </dd>
               </div>
 
-              <div class="border-t border-charcoal-800 pt-3 flex items-center justify-between gap-4">
-                <dt class="font-semibold text-charcoal-200">{{ t('orders.fields.total') }}</dt>
-                <dd class="text-lg font-bold text-accent-400">
+              <div class="border-t border-line pt-3 flex items-center justify-between gap-4">
+                <dt class="font-semibold text-ink-primary">{{ t('orders.fields.total') }}</dt>
+                <dd class="text-lg font-bold text-primary-600">
                   {{ formatToman(order.total, t('orders.currency')) }}
                 </dd>
               </div>
             </dl>
-          </section>
+          </BaseCard>
         </div>
 
         <!-- Order Items -->
-        <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 overflow-hidden">
-          <div class="px-5 py-4 border-b border-charcoal-800">
-            <h2 class="text-base font-semibold text-white">
+        <BaseCard padding="none" class="overflow-hidden">
+          <div class="px-5 py-4 border-b border-line">
+            <h2 class="text-base font-semibold text-ink-primary">
               {{ t('orders.detail.itemsSection') }}
             </h2>
           </div>
 
-          <div v-if="orderItems.length === 0" class="px-5 py-8 text-center text-sm text-charcoal-400">
+          <div v-if="orderItems.length === 0" class="px-5 py-8 text-center text-sm text-ink-secondary">
             {{ t('orders.detail.emptyItems') }}
           </div>
 
@@ -635,29 +613,29 @@ onBeforeUnmount(() => {
             <div class="hidden md:block overflow-x-auto">
               <table class="w-full text-start border-collapse">
                 <thead>
-                  <tr class="border-b border-charcoal-800 bg-charcoal-950/60 text-xs font-medium text-charcoal-400">
-                    <th class="px-5 py-3 text-start">{{ t('orders.fields.product') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('orders.fields.sku') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('orders.fields.unitPrice') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('orders.fields.quantity') }}</th>
-                    <th class="px-5 py-3 text-end">{{ t('orders.fields.lineTotal') }}</th>
+                  <tr class="border-b border-line bg-surface-subtle text-xs font-medium text-ink-secondary">
+                    <th scope="col" class="px-5 py-3 text-start">{{ t('orders.fields.product') }}</th>
+                    <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.sku') }}</th>
+                    <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.unitPrice') }}</th>
+                    <th scope="col" class="px-4 py-3 text-start">{{ t('orders.fields.quantity') }}</th>
+                    <th scope="col" class="px-5 py-3 text-end">{{ t('orders.fields.lineTotal') }}</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-charcoal-800 text-sm">
+                <tbody class="divide-y divide-line text-sm">
                   <tr v-for="item in orderItems" :key="item.id">
-                    <td class="px-5 py-3.5 font-medium text-white">
+                    <td class="px-5 py-3.5 font-medium text-ink-primary">
                       {{ item.product_name }}
                     </td>
-                    <td class="px-4 py-3.5 text-charcoal-400" dir="ltr">
-                      {{ item.product_sku || '—' }}
+                    <td class="px-4 py-3.5 text-ink-secondary text-start">
+                      <span dir="ltr">{{ item.product_sku || '—' }}</span>
                     </td>
-                    <td class="px-4 py-3.5 text-charcoal-200 whitespace-nowrap">
+                    <td class="px-4 py-3.5 text-ink-primary whitespace-nowrap">
                       {{ formatToman(item.unit_price, t('orders.currency')) }}
                     </td>
-                    <td class="px-4 py-3.5 text-charcoal-200 whitespace-nowrap">
+                    <td class="px-4 py-3.5 text-ink-primary whitespace-nowrap">
                       {{ formatInteger(item.quantity) }}
                     </td>
-                    <td class="px-5 py-3.5 font-semibold text-white text-end whitespace-nowrap">
+                    <td class="px-5 py-3.5 font-semibold text-ink-primary text-end whitespace-nowrap">
                       {{ formatToman(item.line_total, t('orders.currency')) }}
                     </td>
                   </tr>
@@ -666,20 +644,20 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Mobile Card List -->
-            <ul class="md:hidden divide-y divide-charcoal-800">
+            <ul class="md:hidden divide-y divide-line">
               <li v-for="item in orderItems" :key="item.id" class="p-4 space-y-2 text-sm">
                 <div class="flex items-start justify-between gap-2">
-                  <span class="font-medium text-white">{{ item.product_name }}</span>
+                  <span class="font-medium text-ink-primary">{{ item.product_name }}</span>
                   <span
                     v-if="item.product_sku"
                     dir="ltr"
-                    class="rounded bg-charcoal-800 px-1.5 py-0.5 text-[11px] text-charcoal-300 shrink-0"
+                    class="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-ink-secondary shrink-0"
                   >
                     {{ item.product_sku }}
                   </span>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-charcoal-300">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
                   <span>
                     {{ t('orders.fields.unitPrice') }}:
                     {{ formatToman(item.unit_price, t('orders.currency')) }}
@@ -690,37 +668,34 @@ onBeforeUnmount(() => {
                   </span>
                 </div>
 
-                <div class="flex items-center justify-between pt-1 border-t border-charcoal-800/60 text-xs">
-                  <span class="text-charcoal-400">{{ t('orders.fields.lineTotal') }}</span>
-                  <span class="font-semibold text-white">
+                <div class="flex items-center justify-between pt-1 border-t border-line text-xs">
+                  <span class="text-ink-secondary">{{ t('orders.fields.lineTotal') }}</span>
+                  <span class="font-semibold text-ink-primary">
                     {{ formatToman(item.line_total, t('orders.currency')) }}
                   </span>
                 </div>
               </li>
             </ul>
           </template>
-        </section>
+        </BaseCard>
 
         <!-- Order Notes (only when non-empty) -->
-        <section
-          v-if="hasNotes"
-          class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-2"
-        >
-          <h2 class="text-base font-semibold text-white">
+        <BaseCard v-if="hasNotes" padding="md" class="space-y-2">
+          <h2 class="text-base font-semibold text-ink-primary">
             {{ t('orders.detail.notesSection') }}
           </h2>
-          <p class="text-sm text-charcoal-200 leading-relaxed whitespace-pre-line">
+          <p class="text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
             {{ order.notes }}
           </p>
-        </section>
+        </BaseCard>
 
         <!-- Status History -->
-        <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
-          <h2 class="text-base font-semibold text-white">
+        <BaseCard padding="md" class="space-y-4">
+          <h2 class="text-base font-semibold text-ink-primary">
             {{ t('orders.detail.historySection') }}
           </h2>
 
-          <p v-if="statusHistories.length === 0" class="text-sm text-charcoal-400">
+          <p v-if="statusHistories.length === 0" class="text-sm text-ink-secondary">
             {{ t('orders.detail.emptyHistory') }}
           </p>
 
@@ -728,16 +703,16 @@ onBeforeUnmount(() => {
             <li
               v-for="entry in statusHistories"
               :key="entry.id"
-              class="relative ps-5 border-s border-charcoal-700 space-y-1.5"
+              class="relative ps-5 border-s border-line-strong space-y-1.5"
             >
               <span
-                class="absolute -start-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-accent-500 ring-4 ring-charcoal-900"
+                class="absolute -start-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-primary-600 ring-4 ring-white"
               ></span>
 
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   <template v-if="entry.old_status === null">
-                    <span class="font-medium text-charcoal-300">
+                    <span class="font-medium text-ink-secondary">
                       {{ t('orders.detail.initialStatus') }}
                     </span>
                     <OrderStatusBadge :status="entry.new_status" />
@@ -745,17 +720,17 @@ onBeforeUnmount(() => {
 
                   <template v-else>
                     <OrderStatusBadge :status="entry.old_status" />
-                    <span class="text-charcoal-500" aria-hidden="true">←</span>
+                    <span class="text-ink-muted" aria-hidden="true">←</span>
                     <OrderStatusBadge :status="entry.new_status" />
                   </template>
                 </div>
 
-                <span class="text-xs text-charcoal-400">
+                <span class="text-xs text-ink-muted">
                   {{ formatDateTime(entry.created_at) }}
                 </span>
               </div>
 
-              <div class="text-xs text-charcoal-400">
+              <div class="text-xs text-ink-secondary">
                 {{
                   t('orders.detail.changedBy', {
                     name: entry.changed_by?.name ?? t('orders.detail.unknownActor'),
@@ -765,20 +740,20 @@ onBeforeUnmount(() => {
 
               <p
                 v-if="entry.note && entry.note.trim() !== ''"
-                class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 px-3 py-2 text-xs text-charcoal-200 leading-relaxed whitespace-pre-line"
+                class="rounded-lg border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink-primary leading-relaxed whitespace-pre-line"
               >
                 {{ entry.note }}
               </p>
             </li>
           </ol>
-        </section>
+        </BaseCard>
       </template>
     </div>
 
     <!-- Status Confirmation Dialog -->
     <div
       v-if="order && pendingTargetStatus !== null"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6"
+      class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] px-4 py-6"
       @click.self="handleBackdropClick"
     >
       <div
@@ -786,53 +761,46 @@ onBeforeUnmount(() => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="status-dialog-title"
-        class="w-full max-w-md rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 shadow-2xl space-y-4 text-start"
+        aria-describedby="status-dialog-description"
+        class="w-full max-w-md rounded-2xl border border-line bg-surface-card p-6 shadow-xl space-y-4 text-start"
       >
         <div class="space-y-1.5">
-          <h2 id="status-dialog-title" class="text-lg font-bold text-white">
+          <h2 id="status-dialog-title" class="text-lg font-bold text-ink-primary">
             {{
               isCancelTarget
                 ? t('orders.statusActions.dialog.cancelTitle')
                 : t('orders.statusActions.dialog.title')
             }}
           </h2>
-          <p class="text-sm text-charcoal-300">
+          <p id="status-dialog-description" class="text-sm text-ink-secondary">
             {{ t('orders.statusActions.dialog.description') }}
           </p>
         </div>
 
-        <div
-          v-if="isCancelTarget"
-          role="alert"
-          class="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300 leading-relaxed"
-        >
-          {{ t('orders.statusActions.dialog.cancelWarning') }}
-        </div>
+        <BaseAlert v-if="isCancelTarget" variant="error">
+          <span class="text-xs">{{ t('orders.statusActions.dialog.cancelWarning') }}</span>
+        </BaseAlert>
 
-        <div class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 p-3.5 flex items-center justify-between gap-3 text-xs">
+        <div class="rounded-lg border border-line bg-surface-subtle/60 p-3.5 flex items-center justify-between gap-3 text-xs">
           <div class="space-y-1">
-            <div class="text-charcoal-400">{{ t('orders.statusActions.dialog.currentStatus') }}</div>
+            <div class="text-ink-secondary">{{ t('orders.statusActions.dialog.currentStatus') }}</div>
             <OrderStatusBadge :status="order.status" />
           </div>
 
-          <span class="text-charcoal-500 text-sm" aria-hidden="true">←</span>
+          <span class="text-ink-muted text-sm" aria-hidden="true">←</span>
 
           <div class="space-y-1 text-end">
-            <div class="text-charcoal-400">{{ t('orders.statusActions.dialog.nextStatus') }}</div>
+            <div class="text-ink-secondary">{{ t('orders.statusActions.dialog.nextStatus') }}</div>
             <OrderStatusBadge :status="pendingTargetStatus" />
           </div>
         </div>
 
-        <div
-          v-if="statusError"
-          role="alert"
-          class="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
-        >
-          {{ statusError }}
-        </div>
+        <BaseAlert v-if="statusError" variant="error">
+          <span class="text-xs">{{ statusError }}</span>
+        </BaseAlert>
 
         <div>
-          <label for="status-change-note" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+          <label for="status-change-note" class="block text-xs font-medium text-ink-primary mb-1.5">
             {{ t('orders.statusActions.dialog.noteLabel') }}
           </label>
           <textarea
@@ -841,25 +809,29 @@ onBeforeUnmount(() => {
             v-model="statusNote"
             rows="3"
             :disabled="isUpdatingStatus"
+            :aria-invalid="Boolean(statusNoteError || isNoteTooLong)"
+            :aria-describedby="
+              statusNoteError || isNoteTooLong ? 'status-change-note-error' : undefined
+            "
             :placeholder="t('orders.statusActions.dialog.notePlaceholder')"
-            class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+            class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
             :class="
               statusNoteError || isNoteTooLong
-                ? 'border-red-500/70'
-                : 'border-charcoal-700 focus:border-accent-500'
+                ? 'border-red-500'
+                : 'border-line-strong focus:border-primary-600'
             "
             @input="statusNoteError = null"
           ></textarea>
-          <div class="mt-1 flex items-center justify-between gap-2 text-[11px]">
-            <span v-if="statusNoteError" class="text-red-400">
+          <div class="mt-1 flex items-center justify-between gap-2 text-xs">
+            <span v-if="statusNoteError" id="status-change-note-error" class="text-red-600">
               {{ statusNoteError }}
             </span>
-            <span v-else-if="isNoteTooLong" class="text-red-400">
+            <span v-else-if="isNoteTooLong" id="status-change-note-error" class="text-red-600">
               {{ t('orders.validation.notesMax') }}
             </span>
             <span v-else></span>
 
-            <span :class="isNoteTooLong ? 'text-red-400' : 'text-charcoal-400'">
+            <span :class="isNoteTooLong ? 'text-red-600' : 'text-ink-muted'">
               {{
                 t('orders.statusActions.dialog.charCount', {
                   count: formatInteger(trimmedNoteLength),
@@ -871,24 +843,19 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-          <button
-            type="button"
+          <BaseButton
+            variant="secondary"
+            size="sm"
             :disabled="isUpdatingStatus"
-            class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 transition-colors"
             @click="closeStatusDialog"
           >
             {{ t('orders.statusActions.dialog.close') }}
-          </button>
+          </BaseButton>
 
-          <button
-            type="button"
+          <BaseButton
+            :variant="isCancelTarget ? 'danger' : 'primary'"
+            size="sm"
             :disabled="isUpdatingStatus"
-            class="rounded-lg px-4 py-2 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            :class="
-              isCancelTarget
-                ? 'bg-red-600 hover:bg-red-500 focus-visible:ring-red-400'
-                : 'bg-accent-600 hover:bg-accent-500 focus-visible:ring-accent-400'
-            "
             @click="confirmStatusChange"
           >
             {{
@@ -898,7 +865,7 @@ onBeforeUnmount(() => {
                   ? t('orders.statusActions.dialog.confirmCancel')
                   : t('orders.statusActions.dialog.confirm')
             }}
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>

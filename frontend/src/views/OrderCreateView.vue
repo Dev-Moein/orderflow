@@ -3,6 +3,10 @@ import axios from 'axios'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import BaseAlert from '../components/ui/BaseAlert.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseCard from '../components/ui/BaseCard.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { searchCustomers } from '../services/customers'
 import { createOrder } from '../services/orders'
@@ -605,54 +609,46 @@ onBeforeUnmount(() => {
 <template>
   <DashboardLayout>
     <div class="max-w-6xl space-y-6">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-bold text-white">
-            {{ t('orders.create.title') }}
-          </h1>
-          <p class="mt-1 text-sm text-charcoal-400">
-            {{ t('orders.create.subtitle') }}
-          </p>
-        </div>
-
-        <RouterLink
-          :to="{ name: 'orders' }"
-          class="inline-flex items-center justify-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors shrink-0"
-        >
-          {{ t('orders.create.backToOrders') }}
-        </RouterLink>
-      </div>
-
-      <div
-        v-if="generalError"
-        role="alert"
-        class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+      <PageHeader
+        :title="t('orders.create.title')"
+        :subtitle="t('orders.create.subtitle')"
       >
+        <template #actions>
+          <RouterLink
+            :to="{ name: 'orders' }"
+            class="inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface-card px-4 py-2 text-sm font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors shrink-0"
+          >
+            {{ t('orders.create.backToOrders') }}
+          </RouterLink>
+        </template>
+      </PageHeader>
+
+      <BaseAlert v-if="generalError" variant="error">
         {{ generalError }}
-      </div>
+      </BaseAlert>
 
       <form class="grid grid-cols-1 gap-6 lg:grid-cols-3" novalidate @submit.prevent="handleSubmit">
         <div class="space-y-6 lg:col-span-2">
           <!-- Customer Selection -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
+          <BaseCard padding="md" class="space-y-4">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h2 class="text-base font-semibold text-white">
+              <h2 class="text-base font-semibold text-ink-primary">
                 {{ t('orders.create.customerSection') }}
               </h2>
 
               <div
                 role="group"
                 :aria-label="t('orders.create.customerSection')"
-                class="inline-flex rounded-lg border border-charcoal-700 bg-charcoal-950 p-1"
+                class="inline-flex rounded-lg border border-line bg-surface-subtle p-1"
               >
                 <button
                   type="button"
                   :aria-pressed="customerMode === 'existing'"
-                  class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   :class="
                     customerMode === 'existing'
-                      ? 'bg-accent-600 text-white'
-                      : 'text-charcoal-300 hover:text-white'
+                      ? 'bg-primary-600 text-white shadow-sm'
+                      : 'text-ink-secondary hover:text-ink-primary'
                   "
                   :disabled="isSubmitting"
                   @click="switchCustomerMode('existing')"
@@ -662,11 +658,11 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   :aria-pressed="customerMode === 'new'"
-                  class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   :class="
                     customerMode === 'new'
-                      ? 'bg-accent-600 text-white'
-                      : 'text-charcoal-300 hover:text-white'
+                      ? 'bg-primary-600 text-white shadow-sm'
+                      : 'text-ink-secondary hover:text-ink-primary'
                   "
                   :disabled="isSubmitting"
                   @click="switchCustomerMode('new')"
@@ -680,29 +676,30 @@ onBeforeUnmount(() => {
             <div v-if="customerMode === 'existing'" class="space-y-3">
               <div
                 v-if="selectedCustomer"
-                class="rounded-lg border border-accent-500/30 bg-accent-500/10 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                class="rounded-lg border border-primary-200 bg-primary-50 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div class="space-y-1">
-                  <div class="text-xs font-medium text-accent-400">
+                  <div class="text-xs font-medium text-primary-700">
                     {{ t('orders.create.selectedCustomerLabel') }}
                   </div>
-                  <div class="text-sm font-semibold text-white">
+                  <div class="text-sm font-semibold text-ink-primary">
                     {{ selectedCustomer.name }}
                   </div>
-                  <div class="flex flex-wrap items-center gap-3 text-xs text-charcoal-300">
+                  <div class="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
                     <span dir="ltr">{{ selectedCustomer.phone }}</span>
                     <span v-if="selectedCustomer.email" dir="ltr">{{ selectedCustomer.email }}</span>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  class="self-start sm:self-auto rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  class="self-start sm:self-auto"
                   :disabled="isSubmitting"
                   @click="clearSelectedCustomer"
                 >
                   {{ t('orders.create.changeCustomer') }}
-                </button>
+                </BaseButton>
               </div>
 
               <div v-else class="space-y-3">
@@ -715,55 +712,56 @@ onBeforeUnmount(() => {
                     v-model="customerSearch"
                     type="search"
                     :disabled="isSubmitting"
+                    :aria-invalid="Boolean(fieldErrors.customer_id)"
+                    :aria-describedby="fieldErrors.customer_id ? 'order-customer-error' : undefined"
                     :placeholder="t('orders.create.customerSearchPlaceholder')"
-                    class="w-full rounded-lg border border-charcoal-700 bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                    class="w-full rounded-lg border border-line-strong bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
                     @input="handleCustomerSearchInput"
                   />
                 </div>
 
-                <div
-                  v-if="customerLookupError"
-                  class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 flex items-center justify-between gap-3 text-xs text-red-300"
-                >
-                  <span>{{ customerLookupError }}</span>
-                  <button
-                    type="button"
-                    class="rounded border border-red-500/30 px-2.5 py-1 hover:bg-red-500/20"
-                    @click="fetchCustomerLookup()"
-                  >
-                    {{ t('dashboard.retry') }}
-                  </button>
-                </div>
+                <BaseAlert v-if="customerLookupError" variant="error">
+                  <span class="text-xs">{{ customerLookupError }}</span>
+                  <template #actions>
+                    <BaseButton
+                      variant="secondary"
+                      size="sm"
+                      @click="fetchCustomerLookup()"
+                    >
+                      {{ t('dashboard.retry') }}
+                    </BaseButton>
+                  </template>
+                </BaseAlert>
 
-                <div v-else-if="isSearchingCustomers" class="text-xs text-charcoal-400 py-2">
+                <div v-else-if="isSearchingCustomers" class="text-xs text-ink-secondary py-2">
                   {{ t('orders.create.loadingCustomers') }}
                 </div>
 
                 <div
                   v-else-if="customerResults.length === 0"
-                  class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 px-4 py-5 text-center text-xs text-charcoal-400"
+                  class="rounded-lg border border-line bg-surface-subtle/60 px-4 py-5 text-center text-xs text-ink-secondary"
                 >
                   {{ t('orders.empty.customers') }}
                 </div>
 
-                <ul v-else class="divide-y divide-charcoal-800 rounded-lg border border-charcoal-800 bg-charcoal-950/50 max-h-56 overflow-y-auto">
+                <ul v-else class="divide-y divide-line rounded-lg border border-line bg-surface-card max-h-56 overflow-y-auto">
                   <li
                     v-for="customer in customerResults"
                     :key="customer.id"
-                    class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-charcoal-800/40 transition-colors"
+                    class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-subtle/60 transition-colors"
                   >
                     <div class="min-w-0">
-                      <div class="text-sm font-medium text-white truncate">
+                      <div class="text-sm font-medium text-ink-primary truncate">
                         {{ customer.name }}
                       </div>
-                      <div class="flex flex-wrap items-center gap-2 text-xs text-charcoal-400">
+                      <div class="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
                         <span dir="ltr">{{ customer.phone }}</span>
                         <span v-if="customer.email" dir="ltr" class="truncate">{{ customer.email }}</span>
                       </div>
                     </div>
                     <button
                       type="button"
-                      class="shrink-0 rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-1.5 text-xs font-medium text-charcoal-200 hover:bg-accent-600 hover:border-accent-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                      class="shrink-0 rounded-lg border border-line-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-primary-600 hover:border-primary-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
                       :disabled="isSubmitting"
                       @click="selectCustomer(customer)"
                     >
@@ -773,7 +771,12 @@ onBeforeUnmount(() => {
                 </ul>
               </div>
 
-              <p v-if="fieldErrors.customer_id" class="text-xs text-red-400">
+              <p
+                v-if="fieldErrors.customer_id"
+                id="order-customer-error"
+                role="alert"
+                class="text-xs text-red-600"
+              >
                 {{ fieldErrors.customer_id }}
               </p>
             </div>
@@ -781,7 +784,7 @@ onBeforeUnmount(() => {
             <!-- Mode B: New Customer -->
             <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label for="new-customer-name" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                <label for="new-customer-name" class="block text-xs font-medium text-ink-primary mb-1.5">
                   {{ t('orders.create.customerName') }}
                 </label>
                 <input
@@ -792,21 +795,21 @@ onBeforeUnmount(() => {
                   :aria-invalid="Boolean(fieldErrors['new_customer.name'])"
                   :aria-describedby="fieldErrors['new_customer.name'] ? 'new-customer-name-error' : undefined"
                   :placeholder="t('orders.create.customerNamePlaceholder')"
-                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-                  :class="fieldErrors['new_customer.name'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
+                  :class="fieldErrors['new_customer.name'] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                   @input="clearErrorKey('new_customer.name')"
                 />
                 <p
                   v-if="fieldErrors['new_customer.name']"
                   id="new-customer-name-error"
-                  class="mt-1 text-xs text-red-400"
+                  class="mt-1 text-xs text-red-600"
                 >
                   {{ fieldErrors['new_customer.name'] }}
                 </p>
               </div>
 
               <div>
-                <label for="new-customer-phone" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                <label for="new-customer-phone" class="block text-xs font-medium text-ink-primary mb-1.5">
                   {{ t('orders.create.customerPhone') }}
                 </label>
                 <input
@@ -818,21 +821,21 @@ onBeforeUnmount(() => {
                   :aria-invalid="Boolean(fieldErrors['new_customer.phone'])"
                   :aria-describedby="fieldErrors['new_customer.phone'] ? 'new-customer-phone-error' : undefined"
                   :placeholder="t('orders.create.customerPhonePlaceholder')"
-                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
-                  :class="fieldErrors['new_customer.phone'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 text-start transition-colors"
+                  :class="fieldErrors['new_customer.phone'] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                   @input="clearErrorKey('new_customer.phone')"
                 />
                 <p
                   v-if="fieldErrors['new_customer.phone']"
                   id="new-customer-phone-error"
-                  class="mt-1 text-xs text-red-400"
+                  class="mt-1 text-xs text-red-600"
                 >
                   {{ fieldErrors['new_customer.phone'] }}
                 </p>
               </div>
 
               <div class="sm:col-span-2">
-                <label for="new-customer-email" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                <label for="new-customer-email" class="block text-xs font-medium text-ink-primary mb-1.5">
                   {{ t('orders.create.customerEmail') }}
                 </label>
                 <input
@@ -844,21 +847,21 @@ onBeforeUnmount(() => {
                   :aria-invalid="Boolean(fieldErrors['new_customer.email'])"
                   :aria-describedby="fieldErrors['new_customer.email'] ? 'new-customer-email-error' : undefined"
                   :placeholder="t('orders.create.customerEmailPlaceholder')"
-                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
-                  :class="fieldErrors['new_customer.email'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 text-start transition-colors"
+                  :class="fieldErrors['new_customer.email'] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                   @input="clearErrorKey('new_customer.email')"
                 />
                 <p
                   v-if="fieldErrors['new_customer.email']"
                   id="new-customer-email-error"
-                  class="mt-1 text-xs text-red-400"
+                  class="mt-1 text-xs text-red-600"
                 >
                   {{ fieldErrors['new_customer.email'] }}
                 </p>
               </div>
 
               <div class="sm:col-span-2">
-                <label for="new-customer-address" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                <label for="new-customer-address" class="block text-xs font-medium text-ink-primary mb-1.5">
                   {{ t('orders.create.customerAddress') }}
                 </label>
                 <textarea
@@ -869,21 +872,21 @@ onBeforeUnmount(() => {
                   :aria-invalid="Boolean(fieldErrors['new_customer.address'])"
                   :aria-describedby="fieldErrors['new_customer.address'] ? 'new-customer-address-error' : undefined"
                   :placeholder="t('orders.create.customerAddressPlaceholder')"
-                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-                  :class="fieldErrors['new_customer.address'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
+                  :class="fieldErrors['new_customer.address'] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                   @input="clearErrorKey('new_customer.address')"
                 ></textarea>
                 <p
                   v-if="fieldErrors['new_customer.address']"
                   id="new-customer-address-error"
-                  class="mt-1 text-xs text-red-400"
+                  class="mt-1 text-xs text-red-600"
                 >
                   {{ fieldErrors['new_customer.address'] }}
                 </p>
               </div>
 
               <div class="sm:col-span-2">
-                <label for="new-customer-notes" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+                <label for="new-customer-notes" class="block text-xs font-medium text-ink-primary mb-1.5">
                   {{ t('orders.create.customerNotes') }}
                 </label>
                 <input
@@ -894,24 +897,24 @@ onBeforeUnmount(() => {
                   :aria-invalid="Boolean(fieldErrors['new_customer.notes'])"
                   :aria-describedby="fieldErrors['new_customer.notes'] ? 'new-customer-notes-error' : undefined"
                   :placeholder="t('orders.create.customerNotesPlaceholder')"
-                  class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-                  :class="fieldErrors['new_customer.notes'] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                  class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
+                  :class="fieldErrors['new_customer.notes'] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                   @input="clearErrorKey('new_customer.notes')"
                 />
                 <p
                   v-if="fieldErrors['new_customer.notes']"
                   id="new-customer-notes-error"
-                  class="mt-1 text-xs text-red-400"
+                  class="mt-1 text-xs text-red-600"
                 >
                   {{ fieldErrors['new_customer.notes'] }}
                 </p>
               </div>
             </div>
-          </section>
+          </BaseCard>
 
           <!-- Product Search & Selection -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
-            <h2 class="text-base font-semibold text-white">
+          <BaseCard padding="md" class="space-y-4">
+            <h2 class="text-base font-semibold text-ink-primary">
               {{ t('orders.create.productsSection') }}
             </h2>
 
@@ -925,54 +928,53 @@ onBeforeUnmount(() => {
                 type="search"
                 :disabled="isSubmitting"
                 :placeholder="t('orders.create.productSearchPlaceholder')"
-                class="w-full rounded-lg border border-charcoal-700 bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:border-accent-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
+                class="w-full rounded-lg border border-line-strong bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
                 @input="handleProductSearchInput"
               />
             </div>
 
-            <div
-              v-if="productLookupError"
-              class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 flex items-center justify-between gap-3 text-xs text-red-300"
-            >
-              <span>{{ productLookupError }}</span>
-              <button
-                type="button"
-                class="rounded border border-red-500/30 px-2.5 py-1 hover:bg-red-500/20"
-                @click="fetchProductLookup()"
-              >
-                {{ t('dashboard.retry') }}
-              </button>
-            </div>
+            <BaseAlert v-if="productLookupError" variant="error">
+              <span class="text-xs">{{ productLookupError }}</span>
+              <template #actions>
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  @click="fetchProductLookup()"
+                >
+                  {{ t('dashboard.retry') }}
+                </BaseButton>
+              </template>
+            </BaseAlert>
 
-            <div v-else-if="isSearchingProducts" class="text-xs text-charcoal-400 py-2">
+            <div v-else-if="isSearchingProducts" class="text-xs text-ink-secondary py-2">
               {{ t('orders.create.loadingProducts') }}
             </div>
 
             <div
               v-else-if="productResults.length === 0"
-              class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 px-4 py-5 text-center text-xs text-charcoal-400"
+              class="rounded-lg border border-line bg-surface-subtle/60 px-4 py-5 text-center text-xs text-ink-secondary"
             >
               {{ t('orders.empty.products') }}
             </div>
 
-            <ul v-else class="divide-y divide-charcoal-800 rounded-lg border border-charcoal-800 bg-charcoal-950/50 max-h-60 overflow-y-auto">
+            <ul v-else class="divide-y divide-line rounded-lg border border-line bg-surface-card max-h-60 overflow-y-auto">
               <li
                 v-for="product in productResults"
                 :key="product.id"
-                class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3.5 py-2.5 hover:bg-charcoal-800/40 transition-colors"
+                class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3.5 py-2.5 hover:bg-surface-subtle/60 transition-colors"
               >
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-sm font-medium text-white">{{ product.name }}</span>
+                    <span class="text-sm font-medium text-ink-primary">{{ product.name }}</span>
                     <span
                       v-if="product.sku"
                       dir="ltr"
-                      class="rounded bg-charcoal-800 px-1.5 py-0.5 text-[11px] text-charcoal-300"
+                      class="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-ink-secondary"
                     >
                       {{ product.sku }}
                     </span>
                   </div>
-                  <div class="text-xs text-accent-400 mt-0.5">
+                  <div class="text-xs font-medium text-primary-600 mt-0.5">
                     {{ formatToman(product.price, t('orders.currency')) }}
                   </div>
                 </div>
@@ -980,11 +982,11 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   :disabled="isSubmitting || addedProductIds.has(product.id)"
-                  class="self-start sm:self-auto shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  class="self-start sm:self-auto shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   :class="
                     addedProductIds.has(product.id)
-                      ? 'border-charcoal-800 bg-charcoal-900 text-charcoal-500 cursor-not-allowed'
-                      : 'border-charcoal-700 bg-charcoal-800 text-charcoal-200 hover:bg-accent-600 hover:border-accent-500 hover:text-white'
+                      ? 'border-line bg-surface-subtle text-ink-muted cursor-not-allowed'
+                      : 'border-line-strong bg-surface-card text-ink-primary hover:bg-primary-600 hover:border-primary-600 hover:text-white'
                   "
                   @click="addProductToOrder(product)"
                 >
@@ -992,21 +994,26 @@ onBeforeUnmount(() => {
                 </button>
               </li>
             </ul>
-          </section>
+          </BaseCard>
 
           <!-- Order Items -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
-            <h2 class="text-base font-semibold text-white">
+          <BaseCard padding="md" class="space-y-4">
+            <h2 class="text-base font-semibold text-ink-primary">
               {{ t('orders.create.itemsSection') }}
             </h2>
 
-            <p v-if="fieldErrors.items" class="text-xs text-red-400">
+            <p
+              v-if="fieldErrors.items"
+              id="order-items-error"
+              role="alert"
+              class="text-xs text-red-600"
+            >
               {{ fieldErrors.items }}
             </p>
 
             <div
               v-if="orderItems.length === 0"
-              class="rounded-lg border border-dashed border-charcoal-700 bg-charcoal-950/40 px-4 py-8 text-center text-xs text-charcoal-400"
+              class="rounded-lg border border-dashed border-line-strong bg-surface-subtle/50 px-4 py-8 text-center text-xs text-ink-secondary"
             >
               {{ t('orders.create.emptyItems') }}
             </div>
@@ -1015,21 +1022,21 @@ onBeforeUnmount(() => {
               <div
                 v-for="(item, index) in orderItems"
                 :key="item.product_id"
-                class="rounded-lg border border-charcoal-800 bg-charcoal-950/60 p-4 space-y-3"
+                class="rounded-lg border border-line bg-surface-subtle/40 p-4 space-y-3"
               >
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-sm font-semibold text-white">{{ item.product_name }}</span>
+                      <span class="text-sm font-semibold text-ink-primary">{{ item.product_name }}</span>
                       <span
                         v-if="item.product_sku"
                         dir="ltr"
-                        class="rounded bg-charcoal-800 px-1.5 py-0.5 text-[11px] text-charcoal-300"
+                        class="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-ink-secondary"
                       >
                         {{ item.product_sku }}
                       </span>
                     </div>
-                    <div class="text-xs text-charcoal-400 mt-0.5">
+                    <div class="text-xs text-ink-secondary mt-0.5">
                       {{
                         t('orders.create.defaultPrice', {
                           price: formatToman(item.default_price, t('orders.currency')),
@@ -1040,7 +1047,7 @@ onBeforeUnmount(() => {
 
                   <button
                     type="button"
-                    class="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 transition-colors"
                     :disabled="isSubmitting"
                     @click="removeOrderItem(index)"
                   >
@@ -1051,13 +1058,13 @@ onBeforeUnmount(() => {
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 items-start">
                   <!-- Quantity -->
                   <div>
-                    <label :for="`item-qty-${item.product_id}`" class="block text-xs text-charcoal-300 mb-1">
+                    <label :for="`item-qty-${item.product_id}`" class="block text-xs font-medium text-ink-secondary mb-1">
                       {{ t('orders.fields.quantity') }}
                     </label>
                     <div class="flex items-center gap-1.5">
                       <button
                         type="button"
-                        class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-2.5 py-1.5 text-sm text-charcoal-200 hover:bg-charcoal-700 disabled:opacity-40"
+                        class="rounded-lg border border-line-strong bg-surface-card px-2.5 py-2 text-sm text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 transition-colors"
                         :aria-label="t('orders.create.decreaseQty')"
                         :disabled="isSubmitting"
                         @click="stepQuantity(index, -1)"
@@ -1077,13 +1084,13 @@ onBeforeUnmount(() => {
                             ? `item-qty-error-${item.product_id}`
                             : undefined
                         "
-                        class="w-full rounded-lg border bg-charcoal-900 px-3 py-1.5 text-center text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-                        :class="fieldErrors[`items.${index}.quantity`] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                        class="w-full rounded-lg border bg-surface-card px-3 py-2 text-center text-sm text-ink-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
+                        :class="fieldErrors[`items.${index}.quantity`] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                         @input="clearErrorKey(`items.${index}.quantity`)"
                       />
                       <button
                         type="button"
-                        class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-2.5 py-1.5 text-sm text-charcoal-200 hover:bg-charcoal-700 disabled:opacity-40"
+                        class="rounded-lg border border-line-strong bg-surface-card px-2.5 py-2 text-sm text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-40 transition-colors"
                         :aria-label="t('orders.create.increaseQty')"
                         :disabled="isSubmitting"
                         @click="stepQuantity(index, 1)"
@@ -1094,7 +1101,7 @@ onBeforeUnmount(() => {
                     <p
                       v-if="fieldErrors[`items.${index}.quantity`]"
                       :id="`item-qty-error-${item.product_id}`"
-                      class="mt-1 text-xs text-red-400"
+                      class="mt-1 text-xs text-red-600"
                     >
                       {{ fieldErrors[`items.${index}.quantity`] }}
                     </p>
@@ -1102,7 +1109,7 @@ onBeforeUnmount(() => {
 
                   <!-- Unit price override -->
                   <div>
-                    <label :for="`item-price-${item.product_id}`" class="block text-xs text-charcoal-300 mb-1">
+                    <label :for="`item-price-${item.product_id}`" class="block text-xs font-medium text-ink-secondary mb-1">
                       {{ t('orders.fields.unitPrice') }} ({{ t('orders.currency') }})
                     </label>
                     <input
@@ -1123,14 +1130,14 @@ onBeforeUnmount(() => {
                           price: formatInteger(item.default_price),
                         })
                       "
-                      class="w-full rounded-lg border bg-charcoal-900 px-3 py-1.5 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
-                      :class="fieldErrors[`items.${index}.unit_price`] ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+                      class="w-full rounded-lg border bg-surface-card px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 text-start transition-colors"
+                      :class="fieldErrors[`items.${index}.unit_price`] ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
                       @input="clearErrorKey(`items.${index}.unit_price`)"
                     />
                     <button
                       v-if="isPriceOverridden(item)"
                       type="button"
-                      class="mt-1 text-[11px] text-accent-400 hover:text-accent-300"
+                      class="mt-1 text-xs font-medium text-primary-600 hover:text-primary-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                       :disabled="isSubmitting"
                       @click="revertItemPrice(index)"
                     >
@@ -1139,7 +1146,7 @@ onBeforeUnmount(() => {
                     <p
                       v-if="fieldErrors[`items.${index}.unit_price`]"
                       :id="`item-price-error-${item.product_id}`"
-                      class="mt-1 text-xs text-red-400"
+                      class="mt-1 text-xs text-red-600"
                     >
                       {{ fieldErrors[`items.${index}.unit_price`] }}
                     </p>
@@ -1147,25 +1154,29 @@ onBeforeUnmount(() => {
 
                   <!-- Line total -->
                   <div class="sm:text-end">
-                    <div class="text-xs text-charcoal-400 mb-1">
+                    <div class="text-xs font-medium text-ink-secondary mb-1">
                       {{ t('orders.fields.lineTotal') }}
                     </div>
-                    <div class="text-sm font-semibold text-white py-1.5">
+                    <div class="text-sm font-semibold text-ink-primary py-2">
                       {{ formatToman(getLineTotal(item), t('orders.currency')) }}
                     </div>
                   </div>
                 </div>
 
-                <p v-if="fieldErrors[`items.${index}.product_id`]" class="text-xs text-red-400">
+                <p
+                  v-if="fieldErrors[`items.${index}.product_id`]"
+                  role="alert"
+                  class="text-xs text-red-600"
+                >
                   {{ fieldErrors[`items.${index}.product_id`] }}
                 </p>
               </div>
             </div>
-          </section>
+          </BaseCard>
 
           <!-- Order Notes -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-3">
-            <label for="order-notes" class="block text-base font-semibold text-white">
+          <BaseCard padding="md" class="space-y-3">
+            <label for="order-notes" class="block text-base font-semibold text-ink-primary">
               {{ t('orders.create.notesSection') }}
             </label>
             <textarea
@@ -1176,39 +1187,39 @@ onBeforeUnmount(() => {
               :aria-invalid="Boolean(fieldErrors.notes)"
               :aria-describedby="fieldErrors.notes ? 'order-notes-error' : undefined"
               :placeholder="t('orders.create.notesPlaceholder')"
-              class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2.5 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-              :class="fieldErrors.notes ? 'border-red-500/70' : 'border-charcoal-700 focus:border-accent-500'"
+              class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
+              :class="fieldErrors.notes ? 'border-red-500' : 'border-line-strong focus:border-primary-600'"
               @input="clearErrorKey('notes')"
             ></textarea>
-            <p v-if="fieldErrors.notes" id="order-notes-error" class="text-xs text-red-400">
+            <p v-if="fieldErrors.notes" id="order-notes-error" class="text-xs text-red-600">
               {{ fieldErrors.notes }}
             </p>
-          </section>
+          </BaseCard>
         </div>
 
         <!-- Financial Summary & Submit -->
         <div class="space-y-6">
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-5 lg:sticky lg:top-6">
-            <h2 class="text-base font-semibold text-white">
+          <BaseCard padding="md" class="space-y-5 lg:sticky lg:top-6">
+            <h2 class="text-base font-semibold text-ink-primary">
               {{ t('orders.create.summarySection') }}
             </h2>
 
             <dl class="space-y-3 text-sm">
-              <div class="flex items-center justify-between text-charcoal-300">
+              <div class="flex items-center justify-between text-ink-secondary">
                 <dt>{{ t('orders.create.itemsCount') }}</dt>
-                <dd class="font-medium text-white">{{ formatInteger(orderItems.length) }}</dd>
+                <dd class="font-semibold text-ink-primary">{{ formatInteger(orderItems.length) }}</dd>
               </div>
 
-              <div class="flex items-center justify-between text-charcoal-300">
+              <div class="flex items-center justify-between text-ink-secondary">
                 <dt>{{ t('orders.fields.subtotal') }}</dt>
-                <dd class="font-medium text-white">
+                <dd class="font-semibold text-ink-primary">
                   {{ formatToman(subtotal, t('orders.currency')) }}
                 </dd>
               </div>
             </dl>
 
             <div>
-              <label for="order-discount" class="block text-xs font-medium text-charcoal-200 mb-1.5">
+              <label for="order-discount" class="block text-xs font-medium text-ink-primary mb-1.5">
                 {{ t('orders.fields.discount') }} ({{ t('orders.currency') }})
               </label>
               <input
@@ -1219,53 +1230,61 @@ onBeforeUnmount(() => {
                 dir="ltr"
                 :disabled="isSubmitting"
                 :aria-invalid="Boolean(fieldErrors.discount || discountExceedsSubtotal)"
-                :aria-describedby="fieldErrors.discount ? 'order-discount-error' : undefined"
+                :aria-describedby="
+                  fieldErrors.discount
+                    ? 'order-discount-error'
+                    : discountExceedsSubtotal
+                      ? 'order-discount-exceeds-error'
+                      : undefined
+                "
                 :placeholder="t('orders.create.discountPlaceholder')"
-                class="w-full rounded-lg border bg-charcoal-950 px-3.5 py-2 text-sm text-white placeholder-charcoal-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 text-start"
+                class="w-full rounded-lg border bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 text-start transition-colors"
                 :class="
                   fieldErrors.discount || discountExceedsSubtotal
-                    ? 'border-red-500/70'
-                    : 'border-charcoal-700 focus:border-accent-500'
+                    ? 'border-red-500'
+                    : 'border-line-strong focus:border-primary-600'
                 "
                 @input="clearErrorKey('discount')"
               />
-              <p class="mt-1 text-[11px] text-charcoal-400">
+              <p class="mt-1 text-xs text-ink-muted">
                 {{ t('orders.create.discountHint') }}
               </p>
-              <p v-if="fieldErrors.discount" id="order-discount-error" class="mt-1 text-xs text-red-400">
+              <p v-if="fieldErrors.discount" id="order-discount-error" class="mt-1 text-xs text-red-600">
                 {{ fieldErrors.discount }}
               </p>
-              <p v-else-if="discountExceedsSubtotal" class="mt-1 text-xs text-red-400">
+              <p
+                v-else-if="discountExceedsSubtotal"
+                id="order-discount-exceeds-error"
+                class="mt-1 text-xs text-red-600"
+              >
                 {{ t('orders.validation.discountExceedsSubtotal') }}
               </p>
             </div>
 
-            <div class="border-t border-charcoal-800 pt-4 flex items-center justify-between">
-              <span class="text-sm font-semibold text-charcoal-200">
+            <div class="border-t border-line pt-4 flex items-center justify-between">
+              <span class="text-sm font-semibold text-ink-primary">
                 {{ t('orders.fields.total') }}
               </span>
-              <span class="text-lg font-bold text-accent-400">
+              <span class="text-lg font-bold text-primary-600">
                 {{ formatToman(finalTotal, t('orders.currency')) }}
               </span>
             </div>
 
             <div class="space-y-2.5 pt-2">
-              <button
-                type="submit"
-                :disabled="isSubmitting"
-                class="w-full rounded-lg bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
+              <BaseButton type="submit" :disabled="isSubmitting" class="w-full">
                 {{ isSubmitting ? t('orders.create.submitting') : t('orders.create.submitButton') }}
-              </button>
+              </BaseButton>
 
               <RouterLink
                 :to="{ name: 'orders' }"
-                class="block w-full rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-center text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors"
+                :aria-disabled="isSubmitting ? 'true' : undefined"
+                :class="isSubmitting ? 'pointer-events-none opacity-50' : ''"
+                class="block w-full rounded-lg border border-line-strong bg-surface-card px-4 py-2 text-center text-sm font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
               >
                 {{ t('orders.create.cancel') }}
               </RouterLink>
             </div>
-          </section>
+          </BaseCard>
         </div>
       </form>
     </div>

@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import BaseAlert from '../components/ui/BaseAlert.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseCard from '../components/ui/BaseCard.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
+import EmptyState from '../components/ui/EmptyState.vue'
+import LoadingSkeleton from '../components/ui/LoadingSkeleton.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import StatusBadge from '../components/ui/StatusBadge.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { archiveProduct, getProduct, restoreProduct } from '../services/products'
 import { useAuthStore } from '../stores/auth'
 import type { Product } from '../types/product'
 import { extractApiErrors } from '../utils/authForm'
-import { handleDialogTabKey } from '../utils/focusTrap'
 import { formatDateTime, formatInteger, formatToman } from '../utils/formatters'
 
 const { t } = useI18n()
@@ -27,9 +34,6 @@ const successMessage = ref<string | null>(null)
 const pendingAction = ref<'archive' | 'restore' | null>(null)
 const isMutating = ref(false)
 const mutationError = ref<string | null>(null)
-const dialogCancelRef = ref<HTMLButtonElement | null>(null)
-const dialogPanelRef = ref<HTMLElement | null>(null)
-let previouslyFocusedElement: HTMLElement | null = null
 
 let activeRequestId = 0
 
@@ -60,16 +64,11 @@ const statusLabel = computed(() => {
     : t('products.status.inactive')
 })
 
-const statusBadgeClass = computed(() => {
-  if (!product.value) {
-    return ''
+const statusVariant = computed<'neutral' | 'success' | 'warning'>(() => {
+  if (!product.value || product.value.deleted_at) {
+    return 'neutral'
   }
-  if (product.value.deleted_at) {
-    return 'border-charcoal-700 bg-charcoal-800 text-charcoal-300'
-  }
-  return product.value.is_active
-    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+  return product.value.is_active ? 'success' : 'warning'
 })
 
 function displayOptional(value: string | null | undefined): string {
@@ -104,7 +103,7 @@ function resetLifecycleDialog(): void {
   mutationError.value = null
 }
 
-async function openLifecycleDialog(action: 'archive' | 'restore'): Promise<void> {
+function openLifecycleDialog(action: 'archive' | 'restore'): void {
   if (!product.value || isLoading.value || isMutating.value) {
     return
   }
@@ -116,13 +115,8 @@ async function openLifecycleDialog(action: 'archive' | 'restore'): Promise<void>
     return
   }
 
-  previouslyFocusedElement =
-    document.activeElement instanceof HTMLElement ? document.activeElement : null
   pendingAction.value = action
   mutationError.value = null
-
-  await nextTick()
-  dialogCancelRef.value?.focus()
 }
 
 function closeLifecycleDialog(): void {
@@ -131,27 +125,6 @@ function closeLifecycleDialog(): void {
   }
 
   resetLifecycleDialog()
-  previouslyFocusedElement?.focus()
-  previouslyFocusedElement = null
-}
-
-function handleBackdropClick(): void {
-  if (!isMutating.value) {
-    closeLifecycleDialog()
-  }
-}
-
-function handleKeydown(event: KeyboardEvent): void {
-  if (pendingAction.value === null) {
-    return
-  }
-
-  if (event.key === 'Escape' && !isMutating.value) {
-    closeLifecycleDialog()
-    return
-  }
-
-  handleDialogTabKey(event, dialogPanelRef.value)
 }
 
 async function refreshProductSilently(targetId: number): Promise<void> {
@@ -192,8 +165,6 @@ async function confirmLifecycleAction(): Promise<void> {
 
       successMessage.value = t('products.details.archivedSuccess')
       resetLifecycleDialog()
-      previouslyFocusedElement?.focus()
-      previouslyFocusedElement = null
 
       try {
         const refreshed = await getProduct(targetId)
@@ -247,8 +218,6 @@ async function confirmLifecycleAction(): Promise<void> {
     successMessage.value = t('products.details.restoredSuccess')
 
     resetLifecycleDialog()
-    previouslyFocusedElement?.focus()
-    previouslyFocusedElement = null
   } catch (error) {
     if (parsedProductId.value !== targetId) {
       return
@@ -412,12 +381,7 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => {
-  window.addEventListener('keydown', handleKeydown)
-})
-
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown)
   activeRequestId++
   activeAbortController?.abort()
   activeAbortController = null
@@ -428,20 +392,16 @@ onBeforeUnmount(() => {
   <DashboardLayout>
     <div class="max-w-4xl space-y-6">
       <!-- Top Bar -->
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-bold text-white">
-            {{ t('products.details.title') }}
-          </h1>
-        </div>
-
-        <RouterLink
-          :to="{ name: 'products' }"
-          class="inline-flex items-center justify-center rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 transition-colors self-start sm:self-auto"
-        >
-          {{ t('products.details.backToProducts') }}
-        </RouterLink>
-      </div>
+      <PageHeader :title="t('products.details.title')">
+        <template #actions>
+          <RouterLink
+            :to="{ name: 'products' }"
+            class="inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface-card px-4 py-2.5 text-sm font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors shrink-0"
+          >
+            {{ t('products.details.backToProducts') }}
+          </RouterLink>
+        </template>
+      </PageHeader>
 
       <!-- Loading Skeleton -->
       <section
@@ -449,101 +409,86 @@ onBeforeUnmount(() => {
         class="space-y-4"
         aria-busy="true"
       >
-        <p class="text-sm text-charcoal-400">
+        <p class="text-sm text-ink-secondary">
           {{ t('products.details.loading') }}
         </p>
-        <div class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 space-y-3">
-          <div class="h-7 w-48 rounded-lg bg-charcoal-800/70 animate-pulse"></div>
-          <div class="h-4 w-36 rounded bg-charcoal-800/50 animate-pulse"></div>
-        </div>
+        <BaseCard>
+          <LoadingSkeleton :rows="2" />
+        </BaseCard>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div class="h-44 rounded-xl border border-charcoal-800 bg-charcoal-900 animate-pulse"></div>
-          <div class="h-44 rounded-xl border border-charcoal-800 bg-charcoal-900 animate-pulse"></div>
+          <BaseCard><LoadingSkeleton :rows="4" /></BaseCard>
+          <BaseCard><LoadingSkeleton :rows="4" /></BaseCard>
         </div>
       </section>
 
       <!-- Not Found State -->
-      <section
-        v-else-if="isNotFound"
-        class="rounded-xl border border-charcoal-800 bg-charcoal-900 px-6 py-12 text-center space-y-4"
-      >
-        <h2 class="text-lg font-semibold text-white">
-          {{ t('products.details.notFoundTitle') }}
-        </h2>
-        <p class="text-sm text-charcoal-400 max-w-md mx-auto">
-          {{ t('products.details.notFoundDescription') }}
-        </p>
-        <div class="pt-2">
-          <RouterLink
-            :to="{ name: 'products' }"
-            class="inline-flex items-center rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors"
-          >
-            {{ t('products.details.backToProducts') }}
-          </RouterLink>
-        </div>
-      </section>
+      <BaseCard v-else-if="isNotFound">
+        <EmptyState
+          :title="t('products.details.notFoundTitle')"
+          :description="t('products.details.notFoundDescription')"
+        >
+          <template #actions>
+            <RouterLink
+              :to="{ name: 'products' }"
+              class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors"
+            >
+              {{ t('products.details.backToProducts') }}
+            </RouterLink>
+          </template>
+        </EmptyState>
+      </BaseCard>
 
       <!-- Error State -->
-      <div
-        v-else-if="errorMessage"
-        role="alert"
-        class="rounded-xl border border-red-500/30 bg-red-500/10 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <p class="text-sm text-red-300">
-          {{ errorMessage }}
-        </p>
-        <button
-          type="button"
-          class="self-start sm:self-auto rounded-lg border border-red-500/30 bg-red-500/15 px-3.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 transition-colors"
-          @click="loadProduct"
-        >
-          {{ t('dashboard.retry') }}
-        </button>
-      </div>
+      <BaseAlert v-else-if="errorMessage" variant="error">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <span>{{ errorMessage }}</span>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            class="self-start sm:self-auto"
+            @click="loadProduct"
+          >
+            {{ t('dashboard.retry') }}
+          </BaseButton>
+        </div>
+      </BaseAlert>
 
       <!-- Product Content -->
       <template v-else-if="product">
         <!-- Success Banner -->
-        <div
+        <BaseAlert
           v-if="successMessage"
-          role="status"
-          class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex items-center justify-between gap-3 text-sm text-emerald-300"
+          variant="success"
+          dismissible
+          :dismiss-label="t('products.details.dismissNotice')"
+          @dismiss="successMessage = null"
         >
-          <span>{{ successMessage }}</span>
-          <button
-            type="button"
-            class="rounded-lg border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            @click="successMessage = null"
-          >
-            {{ t('products.details.dismissNotice') }}
-          </button>
-        </div>
+          {{ successMessage }}
+        </BaseAlert>
 
         <!-- Header Card -->
-        <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 sm:p-6">
+        <BaseCard>
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div class="space-y-1.5">
+            <div class="space-y-1.5 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
-                <h2 class="text-xl font-bold text-white break-words">
+                <h2 class="text-xl font-bold text-ink-primary break-words">
                   {{ product.name }}
                 </h2>
-                <span
-                  class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                  :class="statusBadgeClass"
-                >
-                  {{ statusLabel }}
-                </span>
+                <StatusBadge
+                  :label="statusLabel"
+                  :variant="statusVariant"
+                />
               </div>
-              <p class="text-base font-semibold text-accent-400">
+              <p class="text-base font-semibold text-primary-700">
                 {{ formatToman(product.price, t('orders.currency')) }}
               </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
               <template v-if="!isArchived">
                 <RouterLink
                   :to="{ name: 'products-edit', params: { id: product.id } }"
-                  class="rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white hover:bg-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 transition-colors"
+                  class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white transition-colors"
                 >
                   {{ t('products.details.editAction') }}
                 </RouterLink>
@@ -551,7 +496,7 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   :disabled="isMutating"
-                  class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  class="inline-flex items-center justify-center rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   @click="openLifecycleDialog('archive')"
                 >
                   {{ t('products.lifecycle.archiveAction') }}
@@ -562,192 +507,153 @@ onBeforeUnmount(() => {
                 v-else
                 type="button"
                 :disabled="isMutating"
-                class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                class="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 @click="openLifecycleDialog('restore')"
               >
                 {{ t('products.lifecycle.restoreAction') }}
               </button>
             </div>
           </div>
-        </section>
+        </BaseCard>
 
         <!-- Details Grid -->
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
           <!-- Basic Information -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
-            <h3 class="text-base font-semibold text-white">
+          <BaseCard class="space-y-4">
+            <h3 class="text-base font-semibold text-ink-primary">
               {{ t('products.details.basicInfoSection') }}
             </h3>
 
             <dl class="space-y-3 text-sm">
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.name') }}</dt>
-                <dd class="font-medium text-white text-end break-words">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.name') }}</dt>
+                <dd class="min-w-0 font-medium text-ink-primary text-end break-words">
                   {{ product.name }}
                 </dd>
               </div>
 
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.sku') }}</dt>
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.sku') }}</dt>
                 <dd
-                  class="text-end break-all"
-                  :class="product.sku ? 'text-charcoal-200' : 'text-charcoal-500'"
-                  :dir="product.sku ? 'ltr' : undefined"
+                  class="min-w-0 text-end break-all"
+                  :class="product.sku ? 'text-ink-primary' : 'text-ink-muted'"
                 >
-                  {{ displayOptional(product.sku) }}
-                </dd>
-              </div>
-
-              <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.price') }}</dt>
-                <dd class="font-semibold text-accent-400 text-end whitespace-nowrap">
-                  {{ formatToman(product.price, t('orders.currency')) }}
-                </dd>
-              </div>
-
-              <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.description') }}</dt>
-                <dd
-                  class="text-end leading-relaxed break-words whitespace-pre-line"
-                  :class="product.description ? 'text-charcoal-200' : 'text-charcoal-500'"
-                >
-                  {{ displayOptional(product.description) }}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <!-- Status & Timestamps -->
-          <section class="rounded-xl border border-charcoal-800 bg-charcoal-900 p-5 space-y-4">
-            <h3 class="text-base font-semibold text-white">
-              {{ t('products.details.statusSection') }}
-            </h3>
-
-            <dl class="space-y-3 text-sm">
-              <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.details.productId') }}</dt>
-                <dd class="font-medium text-white text-end">
-                  {{ formatInteger(product.id) }}
-                </dd>
-              </div>
-
-              <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.status') }}</dt>
-                <dd class="text-end">
-                  <span
-                    class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                    :class="statusBadgeClass"
-                  >
-                    {{ statusLabel }}
+                  <span :dir="product.sku ? 'ltr' : undefined">
+                    {{ displayOptional(product.sku) }}
                   </span>
                 </dd>
               </div>
 
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.createdAt') }}</dt>
-                <dd class="text-charcoal-200 text-end">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.price') }}</dt>
+                <dd class="font-semibold text-primary-700 text-end whitespace-nowrap">
+                  {{ formatToman(product.price, t('orders.currency')) }}
+                </dd>
+              </div>
+
+              <div class="flex items-start justify-between gap-4">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.description') }}</dt>
+                <dd
+                  class="min-w-0 text-end leading-relaxed break-words whitespace-pre-line"
+                  :class="product.description ? 'text-ink-primary' : 'text-ink-muted'"
+                >
+                  {{ displayOptional(product.description) }}
+                </dd>
+              </div>
+            </dl>
+          </BaseCard>
+
+          <!-- Status & Timestamps -->
+          <BaseCard class="space-y-4">
+            <h3 class="text-base font-semibold text-ink-primary">
+              {{ t('products.details.statusSection') }}
+            </h3>
+
+            <dl class="space-y-3 text-sm">
+              <div class="flex items-start justify-between gap-4">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.details.productId') }}</dt>
+                <dd class="font-medium text-ink-primary text-end">
+                  {{ formatInteger(product.id) }}
+                </dd>
+              </div>
+
+              <div class="flex items-start justify-between gap-4">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.status') }}</dt>
+                <dd class="text-end">
+                  <StatusBadge
+                    :label="statusLabel"
+                    :variant="statusVariant"
+                  />
+                </dd>
+              </div>
+
+              <div class="flex items-start justify-between gap-4">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.createdAt') }}</dt>
+                <dd class="text-ink-primary text-end">
                   {{ formatDateTime(product.created_at) }}
                 </dd>
               </div>
 
               <div class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.fields.updatedAt') }}</dt>
-                <dd class="text-charcoal-200 text-end">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.fields.updatedAt') }}</dt>
+                <dd class="text-ink-primary text-end">
                   {{ formatDateTime(product.updated_at) }}
                 </dd>
               </div>
 
               <div v-if="isArchived && product.deleted_at" class="flex items-start justify-between gap-4">
-                <dt class="text-charcoal-400 shrink-0">{{ t('products.details.archivedAt') }}</dt>
-                <dd class="text-charcoal-200 text-end">
+                <dt class="text-ink-secondary shrink-0">{{ t('products.details.archivedAt') }}</dt>
+                <dd class="text-ink-primary text-end">
                   {{ formatDateTime(product.deleted_at) }}
                 </dd>
               </div>
             </dl>
-          </section>
+          </BaseCard>
         </div>
       </template>
     </div>
 
     <!-- Archive / Restore Confirmation Dialog -->
-    <div
-      v-if="product && pendingAction !== null"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6"
-      @click.self="handleBackdropClick"
+    <ConfirmDialog
+      :open="Boolean(product && pendingAction !== null)"
+      title-id="product-lifecycle-dialog-title"
+      description-id="product-lifecycle-dialog-description"
+      :title="
+        pendingAction === 'archive'
+          ? t('products.lifecycle.archiveDialogTitle')
+          : t('products.lifecycle.restoreDialogTitle')
+      "
+      :description="
+        product
+          ? pendingAction === 'archive'
+            ? t('products.lifecycle.archiveDialogDescription', { name: product.name })
+            : t('products.lifecycle.restoreDialogDescription', { name: product.name })
+          : ''
+      "
+      :confirm-label="
+        isMutating
+          ? pendingAction === 'archive'
+            ? t('products.lifecycle.archiving')
+            : t('products.lifecycle.restoring')
+          : pendingAction === 'archive'
+            ? t('products.lifecycle.archiveConfirm')
+            : t('products.lifecycle.restoreConfirm')
+      "
+      :cancel-label="t('products.lifecycle.dialogClose')"
+      :confirm-variant="pendingAction === 'archive' ? 'danger' : 'primary'"
+      :busy="isMutating"
+      :error="mutationError"
+      @close="closeLifecycleDialog"
+      @confirm="confirmLifecycleAction"
     >
-      <div
-        ref="dialogPanelRef"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="product-lifecycle-dialog-title"
-        class="w-full max-w-md rounded-xl border border-charcoal-800 bg-charcoal-900 p-6 shadow-2xl space-y-4 text-start"
-      >
-        <div class="space-y-2">
-          <h2 id="product-lifecycle-dialog-title" class="text-lg font-bold text-white">
-            {{
-              pendingAction === 'archive'
-                ? t('products.lifecycle.archiveDialogTitle')
-                : t('products.lifecycle.restoreDialogTitle')
-            }}
-          </h2>
-          <p class="text-sm text-charcoal-300 leading-relaxed">
-            {{
-              pendingAction === 'archive'
-                ? t('products.lifecycle.archiveDialogDescription', { name: product.name })
-                : t('products.lifecycle.restoreDialogDescription', { name: product.name })
-            }}
-          </p>
-        </div>
-
+      <template #body>
         <div
           v-if="pendingAction === 'archive'"
-          class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed"
+          class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 leading-relaxed"
         >
           {{ t('products.lifecycle.archiveDialogNote') }}
         </div>
-
-        <div
-          v-if="mutationError"
-          role="alert"
-          class="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300 leading-relaxed"
-        >
-          {{ mutationError }}
-        </div>
-
-        <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-          <button
-            ref="dialogCancelRef"
-            type="button"
-            :disabled="isMutating"
-            class="rounded-lg border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-xs font-medium text-charcoal-200 hover:bg-charcoal-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50 transition-colors"
-            @click="closeLifecycleDialog"
-          >
-            {{ t('products.lifecycle.dialogClose') }}
-          </button>
-
-          <button
-            type="button"
-            :disabled="isMutating"
-            class="rounded-lg px-4 py-2 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            :class="
-              pendingAction === 'archive'
-                ? 'bg-amber-600 hover:bg-amber-500 focus-visible:ring-amber-400'
-                : 'bg-emerald-600 hover:bg-emerald-500 focus-visible:ring-emerald-400'
-            "
-            @click="confirmLifecycleAction"
-          >
-            {{
-              isMutating
-                ? pendingAction === 'archive'
-                  ? t('products.lifecycle.archiving')
-                  : t('products.lifecycle.restoring')
-                : pendingAction === 'archive'
-                  ? t('products.lifecycle.archiveConfirm')
-                  : t('products.lifecycle.restoreConfirm')
-            }}
-          </button>
-        </div>
-      </div>
-    </div>
+      </template>
+    </ConfirmDialog>
   </DashboardLayout>
 </template>
