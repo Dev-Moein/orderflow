@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Order extends Model
 {
@@ -16,7 +17,18 @@ class Order extends Model
 
     protected $fillable = [
         'notes',
+        'tracking_code',
+        'shipping_address',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order): void {
+            if (! is_string($order->public_token) || $order->public_token === '') {
+                $order->public_token = Str::random(36);
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

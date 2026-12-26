@@ -58,5 +58,17 @@ class AppServiceProvider extends ServiceProvider
                 $userId !== null ? 'user:'.$userId : 'ip:'.$request->ip()
             );
         });
+
+        RateLimiter::for('ai-parse', function (Request $request): Limit {
+            $userId = $request->user()?->id;
+
+            return Limit::perMinute(15)->by(
+                $userId !== null ? 'ai-parse:user:'.$userId : 'ai-parse:ip:'.$request->ip()
+            );
+        });
+
+        RateLimiter::for('public-tracking', function (Request $request): Limit {
+            return Limit::perMinute(60)->by('public-track:'.$request->ip());
+        });
     }
 }

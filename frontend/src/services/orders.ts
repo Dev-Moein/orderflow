@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { api } from './api'
 import type {
   OrderCreatePayload,
@@ -5,6 +6,9 @@ import type {
   OrderListResponse,
   OrderResponse,
   OrderUpdateStatusPayload,
+  OrderUpdateTrackingPayload,
+  ParsedOrderTextResponse,
+  PublicOrderResponse,
 } from '../types/order'
 
 export async function listOrders(
@@ -23,6 +27,11 @@ export async function createOrder(payload: OrderCreatePayload): Promise<OrderRes
   return data
 }
 
+export async function parseOrderText(text: string): Promise<ParsedOrderTextResponse> {
+  const { data } = await api.post<ParsedOrderTextResponse>('/orders/parse-text', { text })
+  return data
+}
+
 export async function getOrder(
   id: number,
   options?: { signal?: AbortSignal },
@@ -38,5 +47,27 @@ export async function updateOrderStatus(
   payload: OrderUpdateStatusPayload,
 ): Promise<OrderResponse> {
   const { data } = await api.patch<OrderResponse>(`/orders/${id}/status`, payload)
+  return data
+}
+
+export async function updateOrderTracking(
+  id: number,
+  payload: OrderUpdateTrackingPayload,
+): Promise<OrderResponse> {
+  const { data } = await api.patch<OrderResponse>(`/orders/${id}/tracking`, payload)
+  return data
+}
+
+export async function getPublicOrder(
+  publicToken: string,
+  options?: { signal?: AbortSignal },
+): Promise<PublicOrderResponse> {
+  const { data } = await axios.get<PublicOrderResponse>(
+    `/api/public/orders/${encodeURIComponent(publicToken)}`,
+    {
+      headers: { Accept: 'application/json' },
+      signal: options?.signal,
+    },
+  )
   return data
 }

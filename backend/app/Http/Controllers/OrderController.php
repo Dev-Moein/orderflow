@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\OrderTextParserException;
+use App\Http\Requests\Order\ParseOrderTextRequest;
 use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\UpdateOrderStatusRequest;
+use App\Http\Requests\Order\UpdateOrderTrackingRequest;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
 use App\Services\CreateOrderService;
+use App\Services\OrderTextParserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -125,6 +129,51 @@ class OrderController extends Controller
                 'statusHistories.changedBy',
             ]);
         });
+
+        return response()->json([
+            'order' => new OrderResource($order),
+        ]);
+    }
+
+    public function parseText(ParseOrderTextRequest $request, OrderTextParserService $parser): JsonResponse
+    {
+        try {
+            $parsed = $parser->parse(
+                $this->currentShop(),
+                $request->validated('text'),
+            );
+        } catch (OrderTextParserException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+            ], $exception->statusCode());
+        }
+
+        return response()->json([
+            'parsed' => $parsed,
+        ]);
+    }
+
+    public function updateTracking(UpdateOrderTrackingRequest $request, int $id): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $order = Order::where('shop_id', $this->shopId())
+            ->findOrFail($id);
+
+        $this->authorize('update', $order);
+
+        $order->tracking_code = $validated['tracking_code'] ?? null;
+        if (array_key_exists('shipping_address', $validated)) {
+            $order->shipping_address = $validated['shipping_address'];
+        }
+        $order->save();
+
+        $order->load([
+            'customer',
+            'items',
+            'statusHistories' => fn ($query) => $query->orderBy('id'),
+            'statusHistories.changedBy',
+        ]);
 
         return response()->json([
             'order' => new OrderResource($order),

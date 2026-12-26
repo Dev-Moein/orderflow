@@ -31,6 +31,7 @@ vi.mock('../src/services/products', () => ({
 
 vi.mock('../src/services/orders', () => ({
   createOrder: vi.fn(),
+  parseOrderText: vi.fn(),
 }))
 
 describe('Order form normalization and validation', () => {

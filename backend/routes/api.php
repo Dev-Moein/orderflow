@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PublicOrderController;
 use App\Http\Controllers\ShopController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -59,7 +60,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/products/{id}/restore', [ProductController::class, 'restore'])->whereNumber('id');
 
     Route::get('/orders', [OrderController::class, 'index']);
+    Route::post('/orders/parse-text', [OrderController::class, 'parseText'])
+        ->middleware('throttle:ai-parse');
     Route::post('/orders', [OrderController::class, 'store']);
     Route::get('/orders/{id}', [OrderController::class, 'show'])->whereNumber('id');
     Route::patch('/orders/{id}/status', [OrderController::class, 'updateStatus'])->whereNumber('id');
+    Route::patch('/orders/{id}/tracking', [OrderController::class, 'updateTracking'])->whereNumber('id');
 });
+
+Route::get('/public/orders/{public_token}', [PublicOrderController::class, 'show'])
+    ->where('public_token', '[A-Za-z0-9_-]{16,64}')
+    ->middleware('throttle:public-tracking');

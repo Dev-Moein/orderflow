@@ -20,6 +20,16 @@ class StoreOrderRequest extends FormRequest
             $merged['notes'] = trim($this->input('notes'));
         }
 
+        if (is_string($this->input('tracking_code'))) {
+            $trimmed = trim($this->input('tracking_code'));
+            $merged['tracking_code'] = $trimmed === '' ? null : $trimmed;
+        }
+
+        if (is_string($this->input('shipping_address'))) {
+            $trimmed = trim($this->input('shipping_address'));
+            $merged['shipping_address'] = $trimmed === '' ? null : $trimmed;
+        }
+
         $newCustomer = $this->input('new_customer');
         if (is_array($newCustomer)) {
             if (is_string($newCustomer['name'] ?? null)) {
@@ -67,6 +77,8 @@ class StoreOrderRequest extends FormRequest
 
             'discount' => ['nullable', 'integer', 'min:0', 'max:1000000000000'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'tracking_code' => ['nullable', 'string', 'max:100'],
+            'shipping_address' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

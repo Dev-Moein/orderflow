@@ -11,7 +11,7 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatusBadge from '../components/ui/StatusBadge.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
-import { getOrder, updateOrderStatus } from '../services/orders'
+import { getOrder, updateOrderStatus, updateOrderTracking } from '../services/orders'
 import { useAuthStore } from '../stores/auth'
 import type { Order, OrderStatus } from '../types/order'
 import { extractApiErrors } from '../utils/authForm'
@@ -57,6 +57,14 @@ const dialogPanelRef = ref<HTMLElement | null>(null)
 let previouslyFocusedElement: HTMLElement | null = null
 let activeRequestId = 0
 
+// Tracking & public link state
+const trackingCodeInput = ref('')
+const isSavingTracking = ref(false)
+const trackingSaveError = ref<string | null>(null)
+const trackingSaveSuccess = ref<string | null>(null)
+const linkCopied = ref(false)
+let copyLinkTimer: number | null = null
+
 function parseOrderId(param: unknown): number | null {
   if (typeof param !== 'string') {
     return null
@@ -89,6 +97,87 @@ const isTerminalStatus = computed(() =>
 const isCancelTarget = computed(() => pendingTargetStatus.value === 'cancelled')
 const trimmedNoteLength = computed(() => statusNote.value.trim().length)
 const isNoteTooLong = computed(() => trimmedNoteLength.value > MAX_STATUS_NOTE_LENGTH)
+
+const publicTrackingUrl = computed(() => {
+  if (!order.value?.public_token || typeof window === 'undefined') {
+    return ''
+  }
+  return `${window.location.origin}/track/${order.value.public_token}`
+})
+
+async function handleSaveTracking(): Promise<void> {
+  if (!order.value || isSavingTracking.value) {
+    return
+  }
+
+  const targetOrderId = order.value.id
+  const trimmedCode = trackingCodeInput.value.trim()
+  trackingSaveError.value = null
+  trackingSaveSuccess.value = null
+  isSavingTracking.value = true
+
+  try {
+    const response = await updateOrderTracking(targetOrderId, {
+      tracking_code: trimmedCode !== '' ? trimmedCode : null,
+    })
+
+    if (parsedOrderId.value !== targetOrderId) {
+      return
+    }
+
+    if (response?.order) {
+      order.value = response.order
+      trackingCodeInput.value = response.order.tracking_code ?? ''
+    }
+    trackingSaveSuccess.value = t('orders.tracking.savedSuccess')
+  } catch (error) {
+    if (parsedOrderId.value !== targetOrderId) {
+      return
+    }
+
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status
+      if (status === 401) {
+        return
+      }
+      if (status === 403) {
+        trackingSaveError.value = t('orders.errors.forbidden')
+        return
+      }
+      const parsed = extractApiErrors(error, t, ['tracking_code'])
+      trackingSaveError.value =
+        parsed.fields.tracking_code ?? parsed.general ?? t('orders.tracking.saveFailed')
+      return
+    }
+
+    trackingSaveError.value = t('orders.tracking.saveFailed')
+  } finally {
+    if (parsedOrderId.value === targetOrderId) {
+      isSavingTracking.value = false
+    }
+  }
+}
+
+async function copyTrackingLink(): Promise<void> {
+  const url = publicTrackingUrl.value
+  if (!url || !navigator.clipboard?.writeText) {
+    return
+  }
+
+  try {
+    await navigator.clipboard.writeText(url)
+    linkCopied.value = true
+    if (copyLinkTimer !== null) {
+      window.clearTimeout(copyLinkTimer)
+    }
+    copyLinkTimer = window.setTimeout(() => {
+      linkCopied.value = false
+      copyLinkTimer = null
+    }, 2500)
+  } catch {
+    // Ignore clipboard permission errors
+  }
+}
 
 function getActionLabel(status: OrderStatus): string {
   if (status === 'pending') {
@@ -334,6 +423,9 @@ async function loadOrder(): Promise<void> {
     }
 
     order.value = response.order
+    trackingCodeInput.value = response.order.tracking_code ?? ''
+    trackingSaveError.value = null
+    trackingSaveSuccess.value = null
     hasLoaded.value = true
   } catch (error) {
     if (requestId !== activeRequestId || axios.isCancel(error)) {
@@ -384,6 +476,10 @@ onBeforeUnmount(() => {
   activeRequestId++
   activeAbortController?.abort()
   activeAbortController = null
+  if (copyLinkTimer !== null) {
+    window.clearTimeout(copyLinkTimer)
+    copyLinkTimer = null
+  }
 })
 </script>
 
@@ -515,6 +611,106 @@ onBeforeUnmount(() => {
           >
             {{ t('orders.statusActions.terminalNotice') }}
           </p>
+        </BaseCard>
+
+        <!-- Tracking Code & Public Customer Link -->
+        <BaseCard padding="md" class="space-y-4">
+          <h2 class="text-base font-semibold text-ink-primary">
+            {{ t('orders.tracking.sectionTitle') }}
+          </h2>
+
+          <BaseAlert
+            v-if="trackingSaveSuccess"
+            variant="success"
+            dismissible
+            :dismiss-label="t('orders.statusActions.dismissNotice')"
+            @dismiss="trackingSaveSuccess = null"
+          >
+            {{ trackingSaveSuccess }}
+          </BaseAlert>
+
+          <BaseAlert v-if="trackingSaveError" variant="error">
+            {{ trackingSaveError }}
+          </BaseAlert>
+
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <!-- Tracking code edit form -->
+            <form class="space-y-2.5" @submit.prevent="handleSaveTracking">
+              <label for="order-tracking-code" class="block text-xs font-medium text-ink-secondary">
+                {{ t('orders.tracking.trackingCodeLabel') }}
+              </label>
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  id="order-tracking-code"
+                  v-model="trackingCodeInput"
+                  type="text"
+                  dir="ltr"
+                  maxlength="100"
+                  :disabled="isSavingTracking"
+                  :placeholder="t('orders.tracking.trackingCodePlaceholder')"
+                  class="flex-1 rounded-lg border border-line-strong bg-surface-card px-3.5 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 text-start transition-colors"
+                  @input="trackingSaveError = null"
+                />
+                <BaseButton
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  class="shrink-0"
+                  :disabled="isSavingTracking"
+                >
+                  {{
+                    isSavingTracking
+                      ? t('orders.tracking.saving')
+                      : t('orders.tracking.saveButton')
+                  }}
+                </BaseButton>
+              </div>
+            </form>
+
+            <!-- Public tracking link box -->
+            <div class="space-y-2.5 min-w-0">
+              <div class="text-xs font-medium text-ink-secondary">
+                {{ t('orders.tracking.publicLinkLabel') }}
+              </div>
+              <div class="rounded-lg border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink-secondary truncate" dir="ltr">
+                {{ publicTrackingUrl }}
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <BaseButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  @click="copyTrackingLink"
+                >
+                  {{
+                    linkCopied
+                      ? t('orders.tracking.copiedLink')
+                      : t('orders.tracking.copyLink')
+                  }}
+                </BaseButton>
+
+                <RouterLink
+                  :to="{ name: 'public-order-track', params: { token: order.public_token } }"
+                  target="_blank"
+                  class="inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-ink-primary shadow-sm hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors"
+                >
+                  {{ t('orders.tracking.openPublicPage') }}
+                </RouterLink>
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-if="order.shipping_address && order.shipping_address.trim() !== ''"
+            class="border-t border-line pt-3.5 flex flex-col gap-1 text-sm"
+          >
+            <span class="text-xs font-medium text-ink-secondary">
+              {{ t('orders.tracking.shippingAddressLabel') }}
+            </span>
+            <p class="text-sm text-ink-primary leading-relaxed">
+              {{ order.shipping_address }}
+            </p>
+          </div>
         </BaseCard>
 
         <!-- Customer & Financial Summary -->

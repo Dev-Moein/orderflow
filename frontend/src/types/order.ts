@@ -45,6 +45,9 @@ export interface Order {
   discount: number
   total: number
   notes: string | null
+  tracking_code: string | null
+  shipping_address: string | null
+  public_token: string
   customer?: OrderCustomer
   items?: OrderItem[]
   status_histories?: OrderStatusHistory[]
@@ -75,6 +78,8 @@ interface OrderCreateBasePayload {
   items: OrderCreateItemPayload[]
   discount?: number | null
   notes?: string | null
+  tracking_code?: string | null
+  shipping_address?: string | null
 }
 
 export type OrderCreatePayload =
@@ -90,6 +95,57 @@ export type OrderCreatePayload =
 export interface OrderUpdateStatusPayload {
   status: OrderStatus
   note?: string | null
+}
+
+export interface OrderUpdateTrackingPayload {
+  tracking_code: string | null
+  shipping_address?: string | null
+}
+
+export interface ParsedOrderItem {
+  product_id: number | null
+  product_name: string
+  product_sku: string | null
+  unit_price: number | null
+  quantity: number
+  matched: boolean
+}
+
+export interface ParsedOrderTextResult {
+  customer_name: string | null
+  customer_phone: string | null
+  shipping_address: string | null
+  notes: string | null
+  items: ParsedOrderItem[]
+}
+
+export interface ParsedOrderTextResponse {
+  parsed: ParsedOrderTextResult
+}
+
+export interface PublicOrderItem {
+  product_name: string
+  product_sku: string | null
+  unit_price: number
+  quantity: number
+  line_total: number
+}
+
+export interface PublicOrder {
+  shop_name: string | null
+  order_number: string
+  status: OrderStatus
+  jalali_date: string | null
+  created_at: string | null
+  tracking_code: string | null
+  subtotal: number
+  discount: number
+  total: number
+  items: PublicOrderItem[]
+}
+
+export interface PublicOrderResponse {
+  order: PublicOrder
 }
 
 export type OrderListResponse = PaginatedResponse<Order>

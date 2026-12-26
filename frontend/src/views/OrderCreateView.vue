@@ -9,7 +9,7 @@ import BaseCard from '../components/ui/BaseCard.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { searchCustomers } from '../services/customers'
-import { createOrder } from '../services/orders'
+import { createOrder, parseOrderText } from '../services/orders'
 import { searchActiveProducts, type ProductLookupItem } from '../services/products'
 import { useAuthStore } from '../stores/auth'
 import type {
@@ -67,6 +67,14 @@ const productLookupError = ref<string | null>(null)
 const orderItems = ref<OrderDraftItem[]>([])
 const discountInput = ref('')
 const orderNotes = ref('')
+
+// AI Paste-to-Order state
+const aiRawText = ref('')
+const isParsingAiText = ref(false)
+const aiParseError = ref<string | null>(null)
+const aiParseSuccess = ref<string | null>(null)
+const aiEmptyWarning = ref<string | null>(null)
+const aiUnmatchedItems = ref<string[]>([])
 
 // Submission & error state
 const isSubmitting = ref(false)
@@ -489,10 +497,16 @@ function buildPayload(): OrderCreatePayload {
   const discount = parseNonNegativeInt(discountInput.value)
   const trimmedNotes = orderNotes.value.trim()
 
+  const shippingAddress =
+    customerMode.value === 'existing'
+      ? (selectedCustomer.value?.address?.trim() || null)
+      : (newCustomer.address.trim() || null)
+
   const base = {
     items,
     discount: discount ?? 0,
     notes: trimmedNotes !== '' ? trimmedNotes : null,
+    shipping_address: shippingAddress,
   }
 
   if (customerMode.value === 'existing' && selectedCustomer.value) {
@@ -511,6 +525,152 @@ function buildPayload(): OrderCreatePayload {
       address: newCustomer.address.trim() !== '' ? newCustomer.address.trim() : null,
       notes: newCustomer.notes.trim() !== '' ? newCustomer.notes.trim() : null,
     },
+  }
+}
+
+function normalizeComparablePhone(raw: string | null | undefined): string {
+  if (!raw) {
+    return ''
+  }
+  return normalizeDigits(raw).replace(/[^\d+]/g, '')
+}
+
+async function findExistingCustomerByPhone(rawPhone: string): Promise<OrderCustomer | null> {
+  const targetPhone = normalizeComparablePhone(rawPhone)
+  if (!targetPhone) {
+    return null
+  }
+
+  const localMatch = customerResults.value.find(
+    (customer) => normalizeComparablePhone(customer.phone) === targetPhone,
+  )
+  if (localMatch) {
+    return localMatch
+  }
+
+  try {
+    const response = await searchCustomers({
+      search: targetPhone,
+      per_page: 10,
+    })
+    return (
+      response.data.find(
+        (customer) => normalizeComparablePhone(customer.phone) === targetPhone,
+      ) ?? null
+    )
+  } catch {
+    return null
+  }
+}
+
+async function handleParseOrderText(): Promise<void> {
+  if (isParsingAiText.value || isSubmitting.value) {
+    return
+  }
+
+  aiParseError.value = null
+  aiParseSuccess.value = null
+  aiEmptyWarning.value = null
+  aiUnmatchedItems.value = []
+
+  const trimmed = aiRawText.value.trim()
+  if (trimmed === '') {
+    aiParseError.value = t('orders.create.aiBox.emptyError')
+    return
+  }
+
+  isParsingAiText.value = true
+
+  try {
+    const response = await parseOrderText(trimmed)
+    const parsed = response.parsed
+
+    const hasAnyData = Boolean(
+      parsed.customer_name ||
+        parsed.customer_phone ||
+        parsed.shipping_address ||
+        parsed.notes ||
+        (parsed.items && parsed.items.length > 0),
+    )
+
+    if (!hasAnyData) {
+      aiEmptyWarning.value = t('orders.create.aiBox.emptyResultWarning')
+      return
+    }
+
+    let matchedExistingCustomer: OrderCustomer | null = null
+    if (parsed.customer_phone) {
+      matchedExistingCustomer = await findExistingCustomerByPhone(parsed.customer_phone)
+    }
+
+    if (matchedExistingCustomer) {
+      switchCustomerMode('existing')
+      selectCustomer(matchedExistingCustomer)
+    } else if (parsed.customer_name || parsed.customer_phone || parsed.shipping_address) {
+      switchCustomerMode('new')
+      if (parsed.customer_name) {
+        newCustomer.name = parsed.customer_name
+        clearErrorKey('new_customer.name')
+      }
+      if (parsed.customer_phone) {
+        newCustomer.phone = parsed.customer_phone
+        clearErrorKey('new_customer.phone')
+      }
+      if (parsed.shipping_address) {
+        newCustomer.address = parsed.shipping_address
+        clearErrorKey('new_customer.address')
+      }
+    }
+
+    if (parsed.notes) {
+      orderNotes.value = parsed.notes
+      clearErrorKey('notes')
+    }
+
+    const matchedItems: OrderDraftItem[] = []
+    const unmatchedNames: string[] = []
+
+    for (const item of parsed.items ?? []) {
+      if (item.matched && item.product_id !== null && item.unit_price !== null) {
+        matchedItems.push({
+          product_id: item.product_id,
+          product_name: item.product_name,
+          product_sku: item.product_sku,
+          default_price: item.unit_price,
+          quantity_input: String(Math.max(1, item.quantity)),
+          unit_price_input: '',
+        })
+      } else if (item.product_name) {
+        unmatchedNames.push(`${item.product_name} (${formatInteger(item.quantity)})`)
+      }
+    }
+
+    if (matchedItems.length > 0) {
+      orderItems.value = matchedItems
+      clearErrorKey('items')
+    }
+
+    aiUnmatchedItems.value = unmatchedNames
+    aiParseSuccess.value = t('orders.create.aiBox.extractSuccess')
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status
+      if (status === 401) {
+        return
+      }
+      const backendMessage = error.response?.data?.message
+      if (typeof backendMessage === 'string' && backendMessage.trim() !== '') {
+        aiParseError.value = backendMessage
+        return
+      }
+      if (!error.response) {
+        aiParseError.value = t('errors.network')
+        return
+      }
+    }
+    aiParseError.value = t('orders.create.aiBox.extractFailed')
+  } finally {
+    isParsingAiText.value = false
   }
 }
 
@@ -626,6 +786,79 @@ onBeforeUnmount(() => {
       <BaseAlert v-if="generalError" variant="error">
         {{ generalError }}
       </BaseAlert>
+
+      <!-- AI Paste-to-Order Box -->
+      <BaseCard padding="md" class="border-primary-200 bg-primary-50/40 space-y-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-base font-semibold text-ink-primary">
+            {{ t('orders.create.aiBox.title') }}
+          </h2>
+          <p class="text-xs text-ink-secondary leading-relaxed">
+            {{ t('orders.create.aiBox.subtitle') }}
+          </p>
+        </div>
+
+        <BaseAlert v-if="aiParseError" variant="error">
+          {{ aiParseError }}
+        </BaseAlert>
+
+        <BaseAlert
+          v-if="aiParseSuccess"
+          variant="success"
+          dismissible
+          :dismiss-label="t('products.list.dismissNotice')"
+          @dismiss="aiParseSuccess = null"
+        >
+          {{ aiParseSuccess }}
+        </BaseAlert>
+
+        <BaseAlert
+          v-if="aiEmptyWarning"
+          variant="warning"
+          dismissible
+          :dismiss-label="t('products.list.dismissNotice')"
+          @dismiss="aiEmptyWarning = null"
+        >
+          {{ aiEmptyWarning }}
+        </BaseAlert>
+
+        <BaseAlert v-if="aiUnmatchedItems.length > 0" variant="warning">
+          {{ t('orders.create.aiBox.unmatchedWarning', { items: aiUnmatchedItems.join('، ') }) }}
+        </BaseAlert>
+
+        <div class="space-y-3">
+          <div>
+            <label for="ai-order-raw-text" class="sr-only">
+              {{ t('orders.create.aiBox.label') }}
+            </label>
+            <textarea
+              id="ai-order-raw-text"
+              v-model="aiRawText"
+              rows="3"
+              :disabled="isParsingAiText || isSubmitting"
+              :placeholder="t('orders.create.aiBox.placeholder')"
+              class="w-full rounded-lg border border-line-strong bg-surface-card px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:border-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:bg-surface-subtle disabled:opacity-60 transition-colors"
+              @input="aiParseError = null"
+            ></textarea>
+          </div>
+
+          <div class="flex justify-end">
+            <BaseButton
+              type="button"
+              variant="primary"
+              size="sm"
+              :disabled="isParsingAiText || isSubmitting"
+              @click="handleParseOrderText"
+            >
+              {{
+                isParsingAiText
+                  ? t('orders.create.aiBox.extracting')
+                  : t('orders.create.aiBox.extractButton')
+              }}
+            </BaseButton>
+          </div>
+        </div>
+      </BaseCard>
 
       <form class="grid grid-cols-1 gap-6 lg:grid-cols-3" novalidate @submit.prevent="handleSubmit">
         <div class="space-y-6 lg:col-span-2">

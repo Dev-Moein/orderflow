@@ -43,6 +43,8 @@ class CreateOrderService
             $order->discount = $discount;
             $order->total = $total;
             $order->notes = $data['notes'] ?? null;
+            $order->tracking_code = $data['tracking_code'] ?? null;
+            $order->shipping_address = $data['shipping_address'] ?? null;
             $order->save();
 
             $order->items()->createMany($itemSnapshots);
