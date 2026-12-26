@@ -9,6 +9,7 @@ import BaseButton from '../components/ui/BaseButton.vue'
 import BaseCard from '../components/ui/BaseCard.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import LoadingSkeleton from '../components/ui/LoadingSkeleton.vue'
+import ShopLogo from '../components/ui/ShopLogo.vue'
 import { getPublicOrder } from '../services/orders'
 import type { OrderStatus, PublicOrder } from '../types/order'
 import { formatDateTime, formatInteger, formatToman } from '../utils/formatters'
@@ -162,13 +163,20 @@ onBeforeUnmount(() => {
     <div class="mx-auto max-w-3xl space-y-6">
       <!-- Top Brand Header -->
       <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-primary-700">
-            {{ t('orders.publicTrack.pageTitle') }}
-          </p>
-          <h1 class="mt-1 text-xl sm:text-2xl font-bold text-ink-primary break-words">
-            {{ order?.shop_name || 'OrderFlow' }}
-          </h1>
+        <div class="flex items-center gap-3 min-w-0">
+          <ShopLogo
+            :logo-url="order?.logo_url"
+            :shop-name="order?.shop_name"
+            size="md"
+          />
+          <div class="min-w-0">
+            <p class="text-xs font-medium text-primary-700">
+              {{ t('orders.publicTrack.pageTitle') }}
+            </p>
+            <h1 class="mt-0.5 text-xl sm:text-2xl font-bold text-ink-primary break-words">
+              {{ order?.shop_name || 'OrderFlow' }}
+            </h1>
+          </div>
         </div>
 
         <BaseButton

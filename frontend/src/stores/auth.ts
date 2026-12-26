@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as authApi from '../services/auth'
 import { clearStoredToken, getStoredToken, setStoredToken } from '../services/api'
-import type { LoginPayload, RegisterPayload, User } from '../types/auth'
+import type { LoginPayload, RegisterPayload, Shop, User } from '../types/auth'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(getStoredToken())
@@ -185,6 +185,15 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  function updateShop(shop: Shop): void {
+    if (user.value) {
+      user.value = {
+        ...user.value,
+        shop,
+      }
+    }
+  }
+
   return {
     token,
     user,
@@ -198,5 +207,6 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     clearAuth,
     syncFromStorage,
+    updateShop,
   }
 })

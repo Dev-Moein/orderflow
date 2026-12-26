@@ -108,6 +108,12 @@ export const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/shop',
+      name: 'shop-settings',
+      component: () => import('../views/ShopSettingsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/track/:token',
       name: 'public-order-track',
       component: () => import('../views/PublicOrderTrackView.vue'),

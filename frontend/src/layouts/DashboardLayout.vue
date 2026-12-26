@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '../components/ui/BaseButton.vue'
+import ShopLogo from '../components/ui/ShopLogo.vue'
 import { useAuthStore } from '../stores/auth'
 
 const { t } = useI18n()
@@ -19,6 +20,9 @@ const isCustomersActive = computed(
 )
 const isProductsActive = computed(
   () => route.path === '/products' || route.path.startsWith('/products/'),
+)
+const isShopSettingsActive = computed(
+  () => route.path === '/shop' || route.path.startsWith('/shop/'),
 )
 
 async function handleRetry(): Promise<void> {
@@ -79,9 +83,16 @@ async function handleLogout(): Promise<void> {
         v-if="authStore.user?.shop?.name || authStore.user?.name"
         class="md:hidden flex items-center justify-between gap-2 px-5 py-2 border-b border-line bg-surface-subtle/70 text-xs text-ink-secondary"
       >
-        <span v-if="authStore.user?.shop?.name" class="font-semibold text-ink-primary truncate">
-          {{ authStore.user.shop.name }}
-        </span>
+        <div v-if="authStore.user?.shop?.name" class="flex items-center gap-2 min-w-0">
+          <ShopLogo
+            :logo-url="authStore.user.shop.logo_url"
+            :shop-name="authStore.user.shop.name"
+            size="sm"
+          />
+          <span class="font-semibold text-ink-primary truncate">
+            {{ authStore.user.shop.name }}
+          </span>
+        </div>
         <span v-if="authStore.user?.name" class="text-ink-muted truncate">
           {{ authStore.user.name }}
         </span>
@@ -154,15 +165,38 @@ async function handleLogout(): Promise<void> {
           ></span>
           <span>{{ t('products.navTitle') }}</span>
         </RouterLink>
+
+        <RouterLink
+          :to="{ name: 'shop-settings' }"
+          class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          :class="
+            isShopSettingsActive
+              ? 'bg-primary-50 text-primary-700 border-primary-200 font-semibold'
+              : 'border-transparent font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary'
+          "
+        >
+          <span
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+            :class="isShopSettingsActive ? 'bg-primary-600' : 'bg-ink-muted/60'"
+          ></span>
+          <span>{{ t('shopSettings.navTitle') }}</span>
+        </RouterLink>
       </nav>
     </aside>
 
     <div class="flex-1 flex flex-col min-w-0">
       <header class="hidden md:flex items-center justify-between border-b border-line bg-surface-card px-6 py-3.5">
-        <div class="text-sm text-ink-secondary">
-          <span v-if="authStore.user?.shop?.name" class="font-semibold text-ink-primary">
-            {{ authStore.user.shop.name }}
-          </span>
+        <div class="flex items-center gap-2.5 min-w-0 text-sm text-ink-secondary">
+          <template v-if="authStore.user?.shop?.name">
+            <ShopLogo
+              :logo-url="authStore.user.shop.logo_url"
+              :shop-name="authStore.user.shop.name"
+              size="sm"
+            />
+            <span class="font-semibold text-ink-primary truncate">
+              {{ authStore.user.shop.name }}
+            </span>
+          </template>
         </div>
 
         <div class="flex items-center gap-4">

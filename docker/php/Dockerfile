@@ -17,4 +17,6 @@ RUN apt-get update && apt-get install -y \
 # Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+RUN printf "upload_max_filesize = 4M\npost_max_size = 6M\n" > /usr/local/etc/php/conf.d/zz-uploads.ini
+
 WORKDIR /var/www/html

@@ -133,6 +133,7 @@ export interface PublicOrderItem {
 
 export interface PublicOrder {
   shop_name: string | null
+  logo_url: string | null
   order_number: string
   status: OrderStatus
   jalali_date: string | null

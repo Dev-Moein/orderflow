@@ -16,6 +16,7 @@ class PublicOrderResource extends JsonResource
     {
         return [
             'shop_name' => $this->shop?->name,
+            'logo_url' => $this->shop?->logoUrl(),
             'order_number' => $this->order_number,
             'status' => $this->status->value,
             'jalali_date' => $this->formatJalaliDate($this->created_at),

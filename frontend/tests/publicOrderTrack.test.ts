@@ -251,6 +251,7 @@ describe('AI Paste-to-Order, Tracking Update & Public Order Track View', () => {
     vi.mocked(ordersApi.getPublicOrder).mockResolvedValue({
       order: {
         shop_name: 'بوتیک بهار',
+        logo_url: '/api/public/logos/11111111-1111-1111-1111-111111111111.png',
         order_number: 'ORD-000099',
         status: 'shipped',
         jalali_date: '۱۴۰۵/۱۰/۰۵',

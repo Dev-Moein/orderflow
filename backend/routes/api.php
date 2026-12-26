@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PublicLogoController;
 use App\Http\Controllers\PublicOrderController;
 use App\Http\Controllers\ShopController;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::get('/shop', [ShopController::class, 'show']);
     Route::put('/shop', [ShopController::class, 'update']);
+    Route::post('/shop/logo', [ShopController::class, 'uploadLogo']);
+    Route::delete('/shop/logo', [ShopController::class, 'deleteLogo']);
 
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::post('/customers', [CustomerController::class, 'store']);
@@ -70,4 +73,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
 Route::get('/public/orders/{public_token}', [PublicOrderController::class, 'show'])
     ->where('public_token', '[A-Za-z0-9_-]{16,64}')
+    ->middleware('throttle:public-tracking');
+
+Route::get('/public/logos/{filename}', [PublicLogoController::class, 'show'])
+    ->where('filename', '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(?:jpg|jpeg|png|webp)')
     ->middleware('throttle:public-tracking');

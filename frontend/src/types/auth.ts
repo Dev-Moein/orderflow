@@ -2,7 +2,17 @@ export interface Shop {
   id: number
   name: string
   description: string | null
+  logo_url: string | null
   created_at: string
+}
+
+export interface ShopResponse {
+  shop: Shop
+}
+
+export interface UpdateShopPayload {
+  name: string
+  description?: string | null
 }
 
 export interface User {
